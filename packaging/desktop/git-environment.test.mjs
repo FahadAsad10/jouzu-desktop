@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, linkSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -127,4 +127,14 @@ test('the report names every location and the version it read', () => {
   assert.equal(report.bundled_present, true);
   assert.equal(report.managed_present, true);
   assert.equal(report.system_present, true);
+});
+
+test('an installation folder too deep for the archive is refused in words, before any download', () => {
+  const space = workspace('git-deep-');
+  // Deep enough that the archive's longest path cannot fit under 260 characters.
+  const deep = join(space.install, 'd'.repeat(Math.max(1, 200 - space.install.length)));
+  const result = run(['-InstallRoot', deep, '-Install'], machineEnv(space));
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /path is too long for Git Bash: Windows allows 259 characters in a path, and Git Bash needs \d+ here/);
+  assert.equal(existsSync(join(deep, 'runtime', 'git', 'PortableGit.exe')), false);
 });

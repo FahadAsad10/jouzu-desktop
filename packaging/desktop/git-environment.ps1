@@ -41,6 +41,18 @@ function Get-GitEnvironment([string]$Root) {
  return [pscustomobject]@{ path = (Join-Path $Root 'bin\bash.exe'); root = $Root; bash = $versions['bash']; git = $versions['git'] }
 }
 
+# Why a prepared tree is not usable, in words: the first check Get-GitEnvironment fails.
+function Get-GitProblem([string]$Root) {
+ foreach ($entry in @('bin\bash.exe', 'cmd\git.exe')) {
+  $file = Join-Path $Root $entry
+  if (-not (Test-Path -LiteralPath $file -PathType Leaf)) { return "$entry is missing after extraction." }
+  $status = (Get-AuthenticodeSignature -LiteralPath $file).Status
+  if ($status -ne 'Valid') { return "the signature of $entry is not valid ($status)." }
+ }
+ if ([DateTime]::UtcNow -gt $deadline) { return 'checking the extracted programs took longer than 30 seconds.' }
+ return 'the extracted programs do not run.'
+}
+
 # The roots this PC could keep a Git in. A root is a candidate whether or not a Git runs from it, so a
 # copy that is there but does not run can be told apart from no copy at all.
 function Get-SystemRoots {
@@ -104,6 +116,15 @@ if (-not ($Prepare -or $Install)) {
 }
 
 $parent = Join-Path $InstallRoot 'runtime\git'
+# Windows refuses a path longer than 259 characters to the extractor and to Git itself. The longest path
+# inside the pinned archive below (usr\share\vim\...\fnmatch.vim) is 85 characters: a fact of that archive,
+# updated with its digest. A folder whose path leaves less room is refused before anything is downloaded.
+$longestEntry = 85
+$stageName = 'p-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
+$needed = (Join-Path $parent $stageName).Length + 1 + $longestEntry
+if ($needed -gt 259) {
+ throw "The installation folder's path is too long for Git Bash: Windows allows 259 characters in a path, and Git Bash needs $needed here. Use a folder with a shorter path."
+}
 New-Item -ItemType Directory -Path $parent -Force | Out-Null
 if (-not (Test-Path -LiteralPath $archive -PathType Leaf)) {
  if (-not $Install) { throw 'The bundled Git Bash package is missing. Repair the installation.' }
@@ -123,14 +144,15 @@ if ($archiveSignature.Status -ne 'Valid' -or $archiveSignature.SignerCertificate
 # A downloaded archive carries the mark of the web; it is removed so extraction and later use are not
 # blocked by application control.
 Unblock-File -LiteralPath $archive -ErrorAction SilentlyContinue
-$stage = Join-Path $parent ('prepare-' + [guid]::NewGuid().ToString('N'))
+$stage = Join-Path $parent $stageName
 $destination = Join-Path $parent 'installed'
 $backup = $null
 try {
  . (Join-Path $PSScriptRoot 'extract-portable-git.ps1')
  $exitCode = Invoke-PortableGitExtraction $archive $stage
+ if ($exitCode -ne 0) { throw "PortableGit preparation failed: the archive could not be extracted (exit code $exitCode)." }
  $deadline = [DateTime]::UtcNow.AddSeconds(30)
- if ($exitCode -ne 0 -or -not (Get-GitEnvironment $stage)) { throw 'PortableGit preparation failed' }
+ if (-not (Get-GitEnvironment $stage)) { throw "PortableGit preparation failed: $(Get-GitProblem $stage)" }
  if (Test-Path -LiteralPath $destination) {
   $backup = Join-Path $parent ('replaced-' + [guid]::NewGuid().ToString('N'))
   Move-Item -LiteralPath $destination -Destination $backup

@@ -271,18 +271,50 @@ fn npm_install(node: &Path, app: &Path, progress: Progress) -> Result<(), String
         .output()
         .map_err(|_| "Could not start the package installation.".to_string())?;
     if !output.status.success() {
-        let detail = String::from_utf8_lossy(&output.stderr);
-        let detail = detail.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or("").trim();
-        return Err(if detail.is_empty() {
-            "The official package could not be installed.".to_string()
-        } else {
-            format!("The official package could not be installed: {detail}")
-        });
+        return Err(npm_failure(&String::from_utf8_lossy(&output.stderr), cfg!(windows)));
     }
     // The package ships its patched dependencies nested; the desktop's control
     // service loads them from the app's node_modules, as the prepared prefix does.
     flatten(&app.join("node_modules"))?;
     Ok(())
+}
+
+/// Windows runs no program in a current folder whose path is longer than this
+/// (`MAX_PATH`, 260, less the closing backslash and the terminating null).
+const WINDOWS_MAX_FOLDER: usize = 258;
+
+/// What npm said when an installation failed, in words: its error code, the
+/// operation and the file it was working on, never the path of its own log.
+fn npm_failure(stderr: &str, windows: bool) -> String {
+    let field = |name: &str| {
+        stderr.lines().find_map(|line| {
+            let rest = line.trim().strip_prefix("npm error ")?.strip_prefix(name)?;
+            rest.starts_with(' ').then(|| rest.trim().to_string())
+        })
+    };
+    let (code, syscall, path) = (field("code"), field("syscall"), field("path"));
+    if let (true, Some(syscall), Some(path)) = (windows, syscall.as_deref(), path.as_deref()) {
+        let length = path.chars().count();
+        if syscall.starts_with("spawn") && length > WINDOWS_MAX_FOLDER {
+            return format!(
+                "The runtime packages could not be installed: a package's setup step runs in a folder whose path is {length} characters long, and Windows runs nothing in a folder whose path is longer than {WINDOWS_MAX_FOLDER}. Use an installation folder with a shorter path. Folder: {path}"
+            );
+        }
+    }
+    let said = [code, syscall, path].into_iter().flatten().collect::<Vec<_>>();
+    if !said.is_empty() {
+        return format!("The runtime packages could not be installed (npm: {}).", said.join(", "));
+    }
+    let last = stderr
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.contains("A complete log of this run can be found in"))
+        .last()
+        .map(|line| line.strip_prefix("npm error ").unwrap_or(line).trim());
+    match last {
+        Some(line) if !line.is_empty() => format!("The runtime packages could not be installed: {line}"),
+        _ => "The runtime packages could not be installed.".to_string(),
+    }
 }
 
 fn flatten(node_modules: &Path) -> Result<(), String> {
@@ -544,6 +576,39 @@ mod tests {
         let entries: Vec<_> = std::env::split_paths(&path).collect();
         assert_eq!(entries[0], node.parent().unwrap());
         assert_eq!(entries[1], app.join("node_modules/.bin"));
+    }
+
+    /// The end of npm's output from a failed first run on Windows (#270), in a deep folder.
+    const NPM_SPAWN_FAILURE: &str = "npm error code ENOENT
+npm error syscall spawn C:\\WINDOWS\\system32\\cmd.exe
+npm error path C:\\Users\\someone\\Documents\\Projects\\Jouzu Desktop data\\a-data-folder-chosen-in-a-deeply-nested-place-a-data-folder-chosen-in-a-deeply-nested-place-a-dat\\app\\node_modules\\jouzu\\node_modules\\@earendil-works\\pi-ai\\node_modules\\@google\\genai\\node_modules\\protobufjs
+npm error errno -4058
+npm error enoent spawn C:\\WINDOWS\\system32\\cmd.exe ENOENT
+npm error enoent This is related to npm not being able to find a file.
+npm error enoent
+npm error A complete log of this run can be found in: C:\\Users\\someone\\AppData\\Local\\npm-cache\\_logs\\debug-0.log
+";
+
+    #[test]
+    fn a_setup_step_in_a_folder_too_deep_for_windows_says_so() {
+        let message = npm_failure(NPM_SPAWN_FAILURE, true);
+        assert!(message.contains("folder whose path is 261 characters long"), "{message}");
+        assert!(message.contains("longer than 258"), "{message}");
+        assert!(message.contains("shorter path"), "{message}");
+        assert!(!message.contains("A complete log"), "{message}");
+    }
+
+    #[test]
+    fn an_npm_failure_names_its_code_operation_and_file_never_its_log() {
+        let message = npm_failure(NPM_SPAWN_FAILURE, false);
+        assert!(message.starts_with("The runtime packages could not be installed (npm: ENOENT, spawn "), "{message}");
+        assert!(!message.contains("A complete log"), "{message}");
+        let short = "npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/jouzu\nnpm error A complete log of this run can be found in: x.log\n";
+        assert_eq!(npm_failure(short, true), "The runtime packages could not be installed (npm: E404).");
+        assert_eq!(
+            npm_failure("npm error network request failed\nnpm error A complete log of this run can be found in: x.log\n", true),
+            "The runtime packages could not be installed: network request failed"
+        );
     }
 
     #[test]
