@@ -6202,6 +6202,10 @@ pub struct SessionManager {
     managed: Option<ManagedRuntime>,
     /// `enable_warm_runtime` was asked for; the pool starts when the runtime is found.
     warm_wanted: AtomicBool,
+    /// The runtimes' answers about models and image providers. One for the
+    /// life of the host, so whoever watches it from the start (AppView) also
+    /// hears the answers of a runtime installed later (#276).
+    known: Arc<KnownModels>,
     home: PathBuf,
     runtime_home: PathBuf,
     sessions: Mutex<HashMap<String, Arc<Session>>>,
@@ -6325,6 +6329,7 @@ impl SessionManager {
         let waiting = Arc::new(crate::waiting_messages::WaitingMessages::new(Some(home.join("waiting-messages.json"))));
         let config = std::sync::OnceLock::new();
         let prepare = Arc::new(std::sync::OnceLock::new());
+        let known = Arc::new(KnownModels::new());
         if let Some(spec) = spec {
             let _ = config.set(SessionConfig {
                 spec,
@@ -6336,7 +6341,7 @@ impl SessionManager {
                 events,
                 warm: Arc::new(std::sync::OnceLock::new()),
                 prepare: prepare.clone(),
-                known: Arc::new(KnownModels::new()),
+                known: known.clone(),
                 providers: providers.clone(),
                 runs: runs.clone(),
                 waiting: waiting.clone(),
@@ -6349,6 +6354,7 @@ impl SessionManager {
             config,
             managed: None,
             warm_wanted: AtomicBool::new(false),
+            known,
             home,
             runtime_home,
             sessions: Mutex::new(HashMap::new()),
@@ -6445,7 +6451,7 @@ impl SessionManager {
                 events: managed.events.clone(),
                 warm: Arc::new(std::sync::OnceLock::new()),
                 prepare: self.prepare.clone(),
-                known: Arc::new(KnownModels::new()),
+                known: self.known.clone(),
                 providers: self.providers.clone(),
                 runs: self.runs.clone(),
                 waiting: self.waiting.clone(),
@@ -7735,17 +7741,17 @@ impl SessionManager {
         }
     }
 
-    /// The runtimes' latest answers about models and image providers.
+    /// The runtimes' latest answers about models and image providers. It
+    /// exists before any runtime does: on a first launch the runtime is
+    /// installed after the host started.
     pub fn known_models(&self) -> Option<Arc<KnownModels>> {
-        self.config.get().map(|config| config.known.clone())
+        Some(self.known.clone())
     }
 
     /// A configuration change: the runtimes' earlier answers about models no
     /// longer hold.
     pub fn forget_known_models(&self) {
-        if let Some(config) = self.config.get() {
-            config.known.forget();
-        }
+        self.known.forget();
     }
 
     /// A configuration change: every open session's runtime reads it again

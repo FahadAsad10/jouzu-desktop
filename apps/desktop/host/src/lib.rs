@@ -6319,6 +6319,39 @@ mod session_tests {
         manager.stop_all();
     }
 
+    /// #276: on a first launch AppView is connected before the runtime is
+    /// installed. The models the installed runtime reports still reach it, so
+    /// the UI can tell that no model is set up and show the setup pages.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_first_run_publishes_the_models_of_the_runtime_it_installed() {
+        let managed = tempfile::tempdir().unwrap();
+        let (manager, installation, _gate) = installed_manager(managed.path());
+        let home = tempfile::tempdir().unwrap();
+        let hub = events::EventHub::new();
+        let control = Arc::new(
+            control::ControlManager::new(home.path(), home.path(), None, &home.path().join("data"), Some(hub.clone()))
+                .expect("control manager"),
+        );
+        // In main's order: warm runtime wanted and AppView connected, then the install.
+        manager.enable_warm_runtime();
+        connect_app_view(&control, &manager);
+        let mut events = hub.subscribe();
+        installation.begin();
+        wait_installed(&installation).await;
+        let status = manager.warm_runtime().unwrap().wait_settled(Duration::from_secs(10)).await;
+        assert_eq!(status["state"], "ready", "{status}");
+        // Nothing else asks AppView to be published again: the runtime's answer must.
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let published = loop {
+            match tokio::time::timeout(Duration::from_millis(200), events.recv()).await {
+                Ok(Ok(event)) if event.event == "app.updated" && event.data["models"]["state"] == "ready" => break event.data,
+                _ => assert!(Instant::now() < deadline, "AppView never published ready models: {}", control.view()),
+            }
+        };
+        assert!(published["models"]["list"].is_array(), "{published}");
+        manager.stop_all();
+    }
+
     /// The runtime's files disappear while the host runs: the next session
     /// start finds that out, the installation is installed again on its own,
     /// and the warm runtime comes back with it.
