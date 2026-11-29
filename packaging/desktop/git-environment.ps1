@@ -41,6 +41,13 @@ function Get-GitEnvironment([string]$Root) {
  return [pscustomobject]@{ path = (Join-Path $Root 'bin\bash.exe'); root = $Root; bash = $versions['bash']; git = $versions['git'] }
 }
 
+# A refusal the host shows as it is: one line on stderr, not PowerShell's error record, which the
+# console wraps at its width.
+function Stop-Refused([string]$Text) {
+ [Console]::Error.WriteLine($Text)
+ exit 1
+}
+
 # Why a prepared tree is not usable, in words: the first check Get-GitEnvironment fails.
 function Get-GitProblem([string]$Root) {
  foreach ($entry in @('bin\bash.exe', 'cmd\git.exe')) {
@@ -123,7 +130,7 @@ $longestEntry = 85
 $stageName = 'p-' + [guid]::NewGuid().ToString('N').Substring(0, 8)
 $needed = (Join-Path $parent $stageName).Length + 1 + $longestEntry
 if ($needed -gt 259) {
- throw "The installation folder's path is too long for Git Bash: Windows allows 259 characters in a path, and Git Bash needs $needed here. Use a folder with a shorter path."
+ Stop-Refused "The installation folder's path is too long for Git Bash: Windows allows 259 characters in a path, and Git Bash needs $needed here. Use a folder with a shorter path."
 }
 New-Item -ItemType Directory -Path $parent -Force | Out-Null
 if (-not (Test-Path -LiteralPath $archive -PathType Leaf)) {
@@ -150,9 +157,9 @@ $backup = $null
 try {
  . (Join-Path $PSScriptRoot 'extract-portable-git.ps1')
  $exitCode = Invoke-PortableGitExtraction $archive $stage
- if ($exitCode -ne 0) { throw "PortableGit preparation failed: the archive could not be extracted (exit code $exitCode)." }
+ if ($exitCode -ne 0) { Stop-Refused "PortableGit preparation failed: the archive could not be extracted (exit code $exitCode)." }
  $deadline = [DateTime]::UtcNow.AddSeconds(30)
- if (-not (Get-GitEnvironment $stage)) { throw "PortableGit preparation failed: $(Get-GitProblem $stage)" }
+ if (-not (Get-GitEnvironment $stage)) { Stop-Refused "PortableGit preparation failed: $(Get-GitProblem $stage)" }
  if (Test-Path -LiteralPath $destination) {
   $backup = Join-Path $parent ('replaced-' + [guid]::NewGuid().ToString('N'))
   Move-Item -LiteralPath $destination -Destination $backup
