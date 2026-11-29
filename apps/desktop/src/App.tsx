@@ -241,6 +241,10 @@ export function App() {
   // There is no setup wizard: a missing runtime auto-prepares, and the model
   // page shows only while the runtime reports that it has no model at all.
   const needsSetup = runtimeModels !== null && runtimeModels.length === 0;
+  // Whether a model is set up is unknown until the runtimes first answered: a
+  // chat shown before that could be sent from with no model at all (#276).
+  const modelsAnswered = useRef(false);
+  if (runtimeModels !== null) modelsAnswered.current = true;
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key === ",") {
@@ -723,7 +727,7 @@ export function App() {
           </div>
         </DialogContent>
       </Dialog>
-      {entryBooting && !entryReady.current && loadingScreen(
+      {((entryBooting && !entryReady.current) || (!modelsAnswered.current && entryWarm?.state !== "failed")) && loadingScreen(
         entryWarm?.state === "starting" && entryWarm.since !== null ? t.warming.replace("{s}", String(Math.max(0, Math.round((bootNow - entryWarm.since) / 1000)))) : t.connecting,
         entryWarm?.state === "failed" ? { message: t.warmingFailed, detail: entryWarm.error ?? "", onRetry: () => retryEntryWarm.current() } : undefined,
         entryWarm?.state === "starting" ? warmStepText(entryWarm) : undefined,
