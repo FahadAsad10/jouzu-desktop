@@ -1543,10 +1543,7 @@ fn read_json_file(path: &Path) -> Value {
 /// report arrived.
 pub fn tools_view(sessions: &SessionManager) -> Value {
     let settings = read_tools_settings(&read_json_file(&tools_path(sessions)));
-    let (report, state) = sessions
-        .known_models()
-        .map(|known| known.image_view())
-        .unwrap_or((Value::Null, "checking"));
+    let (report, state) = sessions.known_models().image_view();
     json!({ "settings": settings, "report": report, "state": state })
 }
 
@@ -1556,24 +1553,21 @@ pub fn tools_view(sessions: &SessionManager) -> Value {
 pub fn connect_app_view(control: &Arc<control::ControlManager>, sessions: &Arc<SessionManager>) {
     let parts = sessions.clone();
     control.show_parts(move || app_parts(&parts));
-    if let Some(known) = sessions.known_models() {
-        let control = Arc::downgrade(control);
-        known.on_change(move || {
-            if let Some(control) = control.upgrade() {
-                control.notify();
-            }
-        });
-    }
+    let control = Arc::downgrade(control);
+    sessions.known_models().on_change(move || {
+        if let Some(control) = control.upgrade() {
+            control.notify();
+        }
+    });
 }
 
 /// What AppView shows besides the configuration queue: the configuration
 /// generation, the runtimes' models for it, and the tools.
 pub fn app_parts(sessions: &SessionManager) -> serde_json::Map<String, Value> {
     let mut parts = serde_json::Map::new();
-    if let Some(known) = sessions.known_models() {
-        parts.insert("configGeneration".into(), json!(known.generation()));
-        parts.insert("models".into(), known.models_view());
-    }
+    let known = sessions.known_models();
+    parts.insert("configGeneration".into(), json!(known.generation()));
+    parts.insert("models".into(), known.models_view());
     parts.insert("tools".into(), tools_view(sessions));
     parts
 }
@@ -1782,7 +1776,7 @@ async fn refresh_tools(State(state): State<AppState>) -> Result<Json<Value>, Api
             true,
         )
     };
-    let known = state.sessions.known_models().ok_or_else(unavailable)?;
+    let known = state.sessions.known_models();
     let runtime = state
         .sessions
         .warm_runtime()
@@ -6221,7 +6215,7 @@ mod session_tests {
             &self,
             _action: installation::Action,
             progress: &dyn Fn(Value),
-        ) -> Result<String, String> {
+        ) -> Result<String, installation::Failure> {
             progress(json!({ "phase": "packages" }));
             let _gate = self.gate.lock().unwrap();
             let node = crate::session::managed_node_path(&self.root);

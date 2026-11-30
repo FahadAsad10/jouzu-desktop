@@ -7744,8 +7744,8 @@ impl SessionManager {
     /// The runtimes' latest answers about models and image providers. It
     /// exists before any runtime does: on a first launch the runtime is
     /// installed after the host started.
-    pub fn known_models(&self) -> Option<Arc<KnownModels>> {
-        Some(self.known.clone())
+    pub fn known_models(&self) -> Arc<KnownModels> {
+        self.known.clone()
     }
 
     /// A configuration change: the runtimes' earlier answers about models no
@@ -7796,12 +7796,12 @@ impl SessionManager {
     pub async fn runtime_models(&self) -> Option<Result<Value, ApiError>> {
         // Only the warm runtime is asked: every settings change restarts it, so
         // its list is the current one. A session's runtime may predate the change.
-        let known = self.config.get().map(|config| config.known.clone());
+        let known = &self.known;
         let Some(runtime) = self.warm_runtime().and_then(|pool| pool.ready_runtime()) else {
-            let models = known.map(|known| known.list()).unwrap_or_default();
+            let models = known.list();
             return (!models.is_empty()).then(|| Ok(json!({ "models": models })));
         };
-        let configured = known.as_ref().map(|known| known.generation());
+        let configured = known.generation();
         let id = format!("models-{}", random_id());
         let answer = runtime
             .request(
@@ -7809,7 +7809,7 @@ impl SessionManager {
                 Duration::from_secs(10),
             )
             .await;
-        if let (Some(known), Some(configured), Ok(answer)) = (&known, configured, &answer) {
+        if let Ok(answer) = &answer {
             if let Some(models) = answer.get("models").and_then(Value::as_array) {
                 known.remember_list(configured, models);
             }
