@@ -5,14 +5,7 @@ use serde_json::{json, Value};
 /// Directories that never belong to a turn's output. Skipping them keeps a snapshot
 /// cheap and stops dependency or build churn from being reported as edits.
 const SNAPSHOT_SKIP: &[&str] = &[
-    ".git",
-    "node_modules",
-    "target",
-    "dist",
-    "build",
-    ".next",
-    ".turbo",
-    "coverage",
+    ".git", "node_modules", "target", "dist", "build", ".next", ".turbo", "coverage",
 ];
 const SNAPSHOT_MAX_ENTRIES: usize = 20_000;
 const SNAPSHOT_MAX_DEPTH: usize = 8;
@@ -44,10 +37,7 @@ fn walk(directory: &Path, depth: usize, out: &mut Vec<Value>) {
         }
         let name = entry.file_name();
         let name = name.to_string_lossy();
-        if SNAPSHOT_SKIP
-            .iter()
-            .any(|skip| name.eq_ignore_ascii_case(skip))
-        {
+        if SNAPSHOT_SKIP.iter().any(|skip| name.eq_ignore_ascii_case(skip)) {
             continue;
         }
         let path = entry.path();
@@ -80,22 +70,13 @@ pub fn read(path: &str) -> Result<Value, String> {
     let file = StdPath::new(path)
         .canonicalize()
         .map_err(|_| "That file is not available.".to_string())?;
-    let metadata =
-        std::fs::metadata(&file).map_err(|_| "That file is not available.".to_string())?;
+    let metadata = std::fs::metadata(&file).map_err(|_| "That file is not available.".to_string())?;
     if !metadata.is_file() || metadata.len() > 25 * 1024 * 1024 {
         return Err("That file cannot be read.".to_string());
     }
     let bytes = std::fs::read(&file).map_err(|_| "That file is not available.".to_string())?;
-    let name = file
-        .file_name()
-        .map(|value| value.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let mime = match file
-        .extension()
-        .and_then(|value| value.to_str())
-        .map(str::to_lowercase)
-        .as_deref()
-    {
+    let name = file.file_name().map(|value| value.to_string_lossy().into_owned()).unwrap_or_default();
+    let mime = match file.extension().and_then(|value| value.to_str()).map(str::to_lowercase).as_deref() {
         Some("png") => "image/png",
         Some("jpg") | Some("jpeg") => "image/jpeg",
         Some("webp") => "image/webp",
@@ -112,8 +93,8 @@ pub fn list(path: &str) -> Result<Value, String> {
     if !directory.is_dir() {
         return Err("That folder is not available.".to_string());
     }
-    let read =
-        std::fs::read_dir(&directory).map_err(|_| "The folder could not be read.".to_string())?;
+    let read = std::fs::read_dir(&directory)
+        .map_err(|_| "The folder could not be read.".to_string())?;
     let mut entries = Vec::new();
     for entry in read.flatten() {
         let metadata = entry.metadata().ok();
@@ -142,3 +123,4 @@ pub fn list(path: &str) -> Result<Value, String> {
     });
     Ok(json!({ "entries": entries, "path": directory.to_string_lossy() }))
 }
+

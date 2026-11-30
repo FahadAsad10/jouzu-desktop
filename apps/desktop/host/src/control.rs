@@ -60,74 +60,26 @@ struct Kind {
 }
 
 const KINDS: &[Kind] = &[
-    Kind {
-        name: "status",
-        fields: &[],
-        reads: true,
-    },
-    Kind {
-        name: "profile",
-        fields: &[("profile", Field::Text(16))],
-        reads: false,
-    },
-    Kind {
-        name: "import",
-        fields: &[("accept", Field::Flag)],
-        reads: false,
-    },
-    Kind {
-        name: "shisa-login",
-        fields: &[],
-        reads: false,
-    },
-    Kind {
-        name: "shisa-logout",
-        fields: &[],
-        reads: false,
-    },
-    Kind {
-        name: "refresh-catalogs",
-        fields: &[],
-        reads: false,
-    },
+    Kind { name: "status", fields: &[], reads: true },
+    Kind { name: "profile", fields: &[("profile", Field::Text(16))], reads: false },
+    Kind { name: "import", fields: &[("accept", Field::Flag)], reads: false },
+    Kind { name: "shisa-login", fields: &[], reads: false },
+    Kind { name: "shisa-logout", fields: &[], reads: false },
+    Kind { name: "refresh-catalogs", fields: &[], reads: false },
     Kind {
         name: "catalog-accept",
-        fields: &[
-            ("revision", Field::Text(256)),
-            ("digest", Field::Text(256)),
-            ("sourceId", Field::OptionalText(256)),
-        ],
+        fields: &[("revision", Field::Text(256)), ("digest", Field::Text(256)), ("sourceId", Field::OptionalText(256))],
         reads: false,
     },
     Kind {
         name: "catalog-reject",
-        fields: &[
-            ("revision", Field::Text(256)),
-            ("digest", Field::Text(256)),
-            ("sourceId", Field::OptionalText(256)),
-        ],
+        fields: &[("revision", Field::Text(256)), ("digest", Field::Text(256)), ("sourceId", Field::OptionalText(256))],
         reads: false,
     },
-    Kind {
-        name: "provider-oauth",
-        fields: &[("provider", Field::Text(64))],
-        reads: false,
-    },
-    Kind {
-        name: "provider-key",
-        fields: &[("provider", Field::Text(64)), ("token", Field::Text(8192))],
-        reads: false,
-    },
-    Kind {
-        name: "provider-remove",
-        fields: &[("provider", Field::Text(64))],
-        reads: false,
-    },
-    Kind {
-        name: "custom-provider-remove",
-        fields: &[("provider", Field::Text(64))],
-        reads: false,
-    },
+    Kind { name: "provider-oauth", fields: &[("provider", Field::Text(64))], reads: false },
+    Kind { name: "provider-key", fields: &[("provider", Field::Text(64)), ("token", Field::Text(8192))], reads: false },
+    Kind { name: "provider-remove", fields: &[("provider", Field::Text(64))], reads: false },
+    Kind { name: "custom-provider-remove", fields: &[("provider", Field::Text(64))], reads: false },
     Kind {
         name: "custom-provider",
         fields: &[
@@ -141,11 +93,7 @@ const KINDS: &[Kind] = &[
         ],
         reads: false,
     },
-    Kind {
-        name: "default-model",
-        fields: &[("provider", Field::Text(64)), ("model", Field::Text(256))],
-        reads: false,
-    },
+    Kind { name: "default-model", fields: &[("provider", Field::Text(64)), ("model", Field::Text(256))], reads: false },
     Kind {
         name: "language",
         fields: &[
@@ -157,11 +105,7 @@ const KINDS: &[Kind] = &[
     },
     // Saved environment variables: written by the host itself (`environment.rs`),
     // queued like the rest so a refresh queued after a save sees the new values.
-    Kind {
-        name: "environment",
-        fields: &[],
-        reads: false,
-    },
+    Kind { name: "environment", fields: &[], reads: false },
 ];
 
 const ENVIRONMENT_ENTRIES: usize = 256;
@@ -169,23 +113,14 @@ const ENVIRONMENT_ENTRIES: usize = 256;
 /// Preparing the Jouzu home before runtimes start (`prepare.mjs`). The host asks
 /// for it itself; no client can. It changes nothing a running runtime reads
 /// again, so no runtime is replaced after it.
-static PREPARE: Kind = Kind {
-    name: "prepare",
-    fields: &[],
-    reads: true,
-};
+static PREPARE: Kind = Kind { name: "prepare", fields: &[], reads: true };
 
 /// What a preparation answered: `Ok` with its outcome (the settings and the
 /// profile), or `Err` with the reason no runtime can start yet.
 type PrepareReply = tokio::sync::oneshot::Sender<Result<Value, String>>;
 
 fn invalid(message: impl Into<String>) -> ApiError {
-    ApiError::new(
-        axum::http::StatusCode::BAD_REQUEST,
-        "config-invalid",
-        message,
-        false,
-    )
+    ApiError::new(axum::http::StatusCode::BAD_REQUEST, "config-invalid", message, false)
 }
 
 /// What one validated request carries to its operation.
@@ -219,10 +154,7 @@ fn validate(kind: &str, body: &Value) -> Result<(&'static Kind, Payload), ApiErr
     if spec.name == "environment" {
         return validate_environment(object).map(|entries| (spec, Payload::Environment(entries)));
     }
-    if let Some(unknown) = object
-        .keys()
-        .find(|key| !spec.fields.iter().any(|(name, _)| name == key))
-    {
+    if let Some(unknown) = object.keys().find(|key| !spec.fields.iter().any(|(name, _)| name == key)) {
         return Err(invalid(format!("Unknown field `{unknown}` for `{kind}`")));
     }
     let mut payload = Map::new();
@@ -230,9 +162,7 @@ fn validate(kind: &str, body: &Value) -> Result<(&'static Kind, Payload), ApiErr
     for (name, field) in spec.fields {
         let value = object.get(*name).filter(|value| !value.is_null());
         let fine = match (field, value) {
-            (Field::Text(limit), Some(Value::String(text))) => {
-                !text.is_empty() && text.len() <= *limit
-            }
+            (Field::Text(limit), Some(Value::String(text))) => !text.is_empty() && text.len() <= *limit,
             (Field::Text(_), _) => false,
             (Field::OptionalText(_), None) => true,
             (Field::OptionalText(limit), Some(Value::String(text))) => text.len() <= *limit,
@@ -250,9 +180,7 @@ fn validate(kind: &str, body: &Value) -> Result<(&'static Kind, Payload), ApiErr
             _ => false,
         };
         if !fine {
-            return Err(invalid(format!(
-                "Invalid or missing field `{name}` for `{kind}`"
-            )));
+            return Err(invalid(format!("Invalid or missing field `{name}` for `{kind}`")));
         }
         if let Some(value) = value {
             payload.insert((*name).into(), value.clone());
@@ -264,18 +192,12 @@ fn validate(kind: &str, body: &Value) -> Result<(&'static Kind, Payload), ApiErr
     Ok((spec, Payload::Adapter(Value::Object(payload))))
 }
 
-fn validate_environment(
-    object: &Map<String, Value>,
-) -> Result<Vec<crate::environment::Entry>, ApiError> {
+fn validate_environment(object: &Map<String, Value>) -> Result<Vec<crate::environment::Entry>, ApiError> {
     if let Some(unknown) = object.keys().find(|key| key.as_str() != "entries") {
-        return Err(invalid(format!(
-            "Unknown field `{unknown}` for `environment`"
-        )));
+        return Err(invalid(format!("Unknown field `{unknown}` for `environment`")));
     }
     let Some(Value::Array(rows)) = object.get("entries") else {
-        return Err(invalid(
-            "Invalid or missing field `entries` for `environment`",
-        ));
+        return Err(invalid("Invalid or missing field `entries` for `environment`"));
     };
     if rows.len() > ENVIRONMENT_ENTRIES {
         return Err(invalid("Too many environment variables"));
@@ -285,26 +207,15 @@ fn validate_environment(
         let Some(row) = row.as_object() else {
             return Err(invalid("Each environment entry must be an object"));
         };
-        if let Some(unknown) = row
-            .keys()
-            .find(|key| !["name", "value", "enabled"].contains(&key.as_str()))
-        {
-            return Err(invalid(format!(
-                "Unknown field `{unknown}` in an environment entry"
-            )));
+        if let Some(unknown) = row.keys().find(|key| !["name", "value", "enabled"].contains(&key.as_str())) {
+            return Err(invalid(format!("Unknown field `{unknown}` in an environment entry")));
         }
         let (Some(Value::String(name)), Some(Value::String(value)), Some(Value::Bool(enabled))) =
             (row.get("name"), row.get("value"), row.get("enabled"))
         else {
-            return Err(invalid(
-                "An environment entry needs `name`, `value` and `enabled`",
-            ));
+            return Err(invalid("An environment entry needs `name`, `value` and `enabled`"));
         };
-        entries.push(crate::environment::Entry {
-            name: name.clone(),
-            value: value.clone(),
-            enabled: *enabled,
-        });
+        entries.push(crate::environment::Entry { name: name.clone(), value: value.clone(), enabled: *enabled });
     }
     crate::environment::validate(&entries).map_err(invalid)?;
     Ok(entries)
@@ -339,11 +250,7 @@ struct Outcome {
 
 impl Outcome {
     fn ok() -> Self {
-        Self {
-            ok: true,
-            code: None,
-            text: None,
-        }
+        Self { ok: true, code: None, text: None }
     }
 
     fn render(&self, operation_id: &str, params: Value, provider: Option<&str>) -> Value {
@@ -364,16 +271,8 @@ impl Outcome {
 /// account lists them.
 fn shisa_providers(settings: Option<&Value>) -> Vec<String> {
     let mut ids = vec!["shisa".to_string()];
-    let listed = settings
-        .and_then(|settings| settings.pointer("/account/providers"))
-        .and_then(Value::as_array);
-    ids.extend(
-        listed
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(str::to_string),
-    );
+    let listed = settings.and_then(|settings| settings.pointer("/account/providers")).and_then(Value::as_array);
+    ids.extend(listed.into_iter().flatten().filter_map(Value::as_str).map(str::to_string));
     ids
 }
 
@@ -389,13 +288,7 @@ struct Done {
 
 impl Done {
     fn failed(outcome: Outcome) -> Self {
-        Self {
-            changed: false,
-            settings: None,
-            params: json!({}),
-            outcome,
-            read_failure: None,
-        }
+        Self { changed: false, settings: None, params: json!({}), outcome, read_failure: None }
     }
 }
 
@@ -473,10 +366,7 @@ impl ControlManager {
     }
 
     /// Set once by the host when it starts: `AppView.providerAuth` follows it.
-    pub fn watch_providers(
-        self: &Arc<Self>,
-        providers: Arc<crate::provider_answers::ProviderAnswers>,
-    ) {
+    pub fn watch_providers(self: &Arc<Self>, providers: Arc<crate::provider_answers::ProviderAnswers>) {
         let manager = Arc::downgrade(self);
         providers.on_change(move || {
             if let Some(manager) = manager.upgrade() {
@@ -488,10 +378,7 @@ impl ControlManager {
     }
 
     /// Set once by the host when it starts: `AppView.installation` follows it.
-    pub fn watch_installation(
-        self: &Arc<Self>,
-        installation: Arc<crate::installation::Installation>,
-    ) {
+    pub fn watch_installation(self: &Arc<Self>, installation: Arc<crate::installation::Installation>) {
         let manager = Arc::downgrade(self);
         installation.on_change(move || {
             if let Some(manager) = manager.upgrade() {
@@ -503,15 +390,11 @@ impl ControlManager {
     }
 
     fn installation_view(&self) -> Value {
-        self.installation
-            .get()
-            .map_or(Value::Null, |installation| installation.view())
+        self.installation.get().map_or(Value::Null, |installation| installation.view())
     }
 
     fn provider_view(&self) -> Value {
-        self.providers
-            .get()
-            .map_or_else(|| json!({}), |providers| providers.view())
+        self.providers.get().map_or_else(|| json!({}), |providers| providers.view())
     }
 
     /// Set once by the host when it starts: these fields are part of every AppView.
@@ -536,9 +419,7 @@ impl ControlManager {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Queue> {
-        self.queue
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.queue.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// How the adapter is started for one request. The variables saved in
@@ -548,18 +429,11 @@ impl ControlManager {
         self.launch_spec_for(&self.context.script, None)
     }
 
-    fn launch_spec_for(
-        &self,
-        script: &str,
-        app: Option<&std::path::PathBuf>,
-    ) -> Result<adapter::LaunchSpec, String> {
+    fn launch_spec_for(&self, script: &str, app: Option<&std::path::PathBuf>) -> Result<adapter::LaunchSpec, String> {
         let environment = crate::environment::enabled(&self.context.home).map_err(|message| {
             format!("Saved environment variables could not be read: {message}. Open Settings > Environment and save them again.")
         })?;
-        let mut context = adapter::ControlContext {
-            script: script.to_string(),
-            ..self.context.clone()
-        };
+        let mut context = adapter::ControlContext { script: script.to_string(), ..self.context.clone() };
         if let Some(app) = app {
             context.app = app.clone();
         }
@@ -570,20 +444,10 @@ impl ControlManager {
     /// The configuration part of `AppView`: what runs, what waits, the last result
     /// of each kind, and the current settings.
     pub fn view(&self) -> Value {
-        Self::render(
-            &self.lock(),
-            self.provider_view(),
-            self.installation_view(),
-            self.parts_view(),
-        )
+        Self::render(&self.lock(), self.provider_view(), self.installation_view(), self.parts_view())
     }
 
-    fn render(
-        queue: &Queue,
-        providers: Value,
-        installation: Value,
-        parts: Map<String, Value>,
-    ) -> Value {
+    fn render(queue: &Queue, providers: Value, installation: Value, parts: Map<String, Value>) -> Value {
         let running = queue.running.as_ref().map(|running| {
             let mut value = json!({
                 "operationId": running.id,
@@ -632,12 +496,7 @@ impl ControlManager {
         if let Some(hub) = &self.hub {
             hub.publish_control(
                 "app.updated",
-                Self::render(
-                    queue,
-                    self.provider_view(),
-                    self.installation_view(),
-                    self.parts_view(),
-                ),
+                Self::render(queue, self.provider_view(), self.installation_view(), self.parts_view()),
             );
         }
     }
@@ -658,19 +517,10 @@ impl ControlManager {
                 ));
             }
             let provider = match &payload {
-                Payload::Adapter(fields) => fields
-                    .get("provider")
-                    .and_then(Value::as_str)
-                    .map(str::to_string),
+                Payload::Adapter(fields) => fields.get("provider").and_then(Value::as_str).map(str::to_string),
                 Payload::Environment(_) | Payload::Prepare(..) => None,
             };
-            queue.queued.push_back(Operation {
-                id: id.clone(),
-                kind,
-                payload,
-                provider,
-                queued_at: now(),
-            });
+            queue.queued.push_back(Operation { id: id.clone(), kind, payload, provider, queued_at: now() });
             // How many operations run before this one.
             let position = queue.queued.len() - 1 + usize::from(queue.running.is_some());
             let start = !queue.draining;
@@ -702,13 +552,7 @@ impl ControlManager {
         let id = format!("op-{:016x}", rand::random::<u64>());
         let start = {
             let mut queue = self.lock();
-            queue.queued.push_back(Operation {
-                id,
-                kind: &PREPARE,
-                payload,
-                provider: None,
-                queued_at: now(),
-            });
+            queue.queued.push_back(Operation { id, kind: &PREPARE, payload, provider: None, queued_at: now() });
             let start = !queue.draining;
             queue.draining = true;
             self.publish(&mut queue);
@@ -719,9 +563,9 @@ impl ControlManager {
             tokio::spawn(async move { manager.drain().await });
         }
         async move {
-            answer.await.unwrap_or_else(|_| {
-                Err("The preparation of Jouzu's settings stopped unexpectedly.".into())
-            })
+            answer
+                .await
+                .unwrap_or_else(|_| Err("The preparation of Jouzu's settings stopped unexpectedly.".into()))
         }
     }
 
@@ -742,12 +586,7 @@ impl ControlManager {
             return false;
         };
         let operation = queue.queued.remove(index).expect("index is in range");
-        let result = Outcome {
-            ok: false,
-            code: Some("config-cancelled"),
-            text: None,
-        }
-        .render(&operation.id, json!({}), operation.provider.as_deref());
+        let result = Outcome { ok: false, code: Some("config-cancelled"), text: None }.render(&operation.id, json!({}), operation.provider.as_deref());
         queue.last.insert(operation.kind.name, result);
         self.publish(&mut queue);
         true
@@ -778,9 +617,7 @@ impl ControlManager {
             // Each operation runs in a task of its own: a panic in it ends that
             // operation with a result, never the queue.
             let manager = self.clone();
-            let done = match tokio::spawn(async move { manager.execute(&operation, cancel).await })
-                .await
-            {
+            let done = match tokio::spawn(async move { manager.execute(&operation, cancel).await }).await {
                 Ok(done) => done,
                 Err(_) => Done::failed(Outcome {
                     ok: false,
@@ -803,21 +640,12 @@ impl ControlManager {
                         // The sign-in is the credential of every provider the
                         // account lists (the Shisa API catalog's).
                         ("shisa-login" | "shisa-logout", _) => {
-                            let known = done
-                                .settings
-                                .clone()
-                                .or_else(|| self.lock().settings.clone());
+                            let known = done.settings.clone().or_else(|| self.lock().settings.clone());
                             for id in shisa_providers(known.as_ref()) {
                                 providers.forget(&id);
                             }
                         }
-                        (
-                            "provider-oauth"
-                            | "provider-key"
-                            | "provider-remove"
-                            | "custom-provider-remove",
-                            Some(provider),
-                        ) => providers.forget(provider),
+                        ("provider-oauth" | "provider-key" | "provider-remove" | "custom-provider-remove", Some(provider)) => providers.forget(provider),
                         _ => {}
                     }
                 }
@@ -828,15 +656,9 @@ impl ControlManager {
                 queue.settings = Some(settings);
             }
             if let Some(read) = done.read_failure {
-                queue
-                    .last
-                    .insert("status", read.render(&id, json!({}), None));
+                queue.last.insert("status", read.render(&id, json!({}), None));
             }
-            queue.last.insert(
-                kind.name,
-                done.outcome
-                    .render(&id, done.params, operation_payload_provider.as_deref()),
-            );
+            queue.last.insert(kind.name, done.outcome.render(&id, done.params, operation_payload_provider.as_deref()));
             self.publish(&mut queue);
         }
     }
@@ -846,72 +668,38 @@ impl ControlManager {
         match &operation.payload {
             Payload::Prepare(request, app, reply) => {
                 let script = self.prepare_script.clone();
-                let result = self
-                    .run_script(&operation.id, request, cancel, &script, Some(app))
-                    .await;
+                let result = self.run_script(&operation.id, request, cancel, &script, Some(app)).await;
                 let answer = match &result {
                     Ok(answer) => Ok(answer.clone()),
-                    Err(outcome) => Err(outcome
-                        .text
-                        .clone()
-                        .unwrap_or_else(|| "Jouzu's settings were not prepared.".into())),
+                    Err(outcome) => Err(outcome.text.clone().unwrap_or_else(|| "Jouzu's settings were not prepared.".into())),
                 };
-                if let Some(reply) = reply
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner())
-                    .take()
-                {
+                if let Some(reply) = reply.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take() {
                     let _ = reply.send(answer);
                 }
                 match result {
                     Ok(answer) => {
                         // A settings file that could not be written does not stop
                         // runtimes; the result says why, where the settings are shown.
-                        let reason = answer
-                            .pointer("/settings/reason")
-                            .and_then(Value::as_str)
-                            .map(str::to_string);
-                        let outcome = Outcome {
-                            ok: true,
-                            code: reason.as_ref().map(|_| "prepare-settings-unwritten"),
-                            text: reason,
-                        };
-                        Done {
-                            changed: false,
-                            settings: None,
-                            params: answer,
-                            outcome,
-                            read_failure: None,
-                        }
+                        let reason = answer.pointer("/settings/reason").and_then(Value::as_str).map(str::to_string);
+                        let outcome = Outcome { ok: true, code: reason.as_ref().map(|_| "prepare-settings-unwritten"), text: reason };
+                        Done { changed: false, settings: None, params: answer, outcome, read_failure: None }
                     }
                     Err(outcome) => Done::failed(outcome),
                 }
             }
             Payload::Environment(entries) => {
                 if let Err(message) = crate::environment::save(&self.context.home, entries) {
-                    return Done::failed(Outcome {
-                        ok: false,
-                        code: Some("config-failed"),
-                        text: Some(message),
-                    });
+                    return Done::failed(Outcome { ok: false, code: Some("config-failed"), text: Some(message) });
                 }
                 // Saved: that is this operation's result. The settings as the
                 // control program now sees them are a read of their own; if it
                 // fails, it is reported as the read's failure, not the save's.
-                let read = self
-                    .run(&operation.id, &json!({ "action": "status" }), cancel)
-                    .await;
+                let read = self.run(&operation.id, &json!({ "action": "status" }), cancel).await;
                 let (settings, read_failure) = match read {
                     Ok(answer) => (Some(split_answer(answer).0), None),
                     Err(outcome) => (None, Some(outcome)),
                 };
-                Done {
-                    changed: true,
-                    settings,
-                    params: json!({}),
-                    outcome: Outcome::ok(),
-                    read_failure,
-                }
+                Done { changed: true, settings, params: json!({}), outcome: Outcome::ok(), read_failure }
             }
             Payload::Adapter(payload) => match self.run(&operation.id, payload, cancel).await {
                 Ok(answer) => {
@@ -929,15 +717,9 @@ impl ControlManager {
         }
     }
 
-    async fn run(
-        self: &Arc<Self>,
-        operation_id: &str,
-        payload: &Value,
-        cancel: Arc<Notify>,
-    ) -> Result<Value, Outcome> {
+    async fn run(self: &Arc<Self>, operation_id: &str, payload: &Value, cancel: Arc<Notify>) -> Result<Value, Outcome> {
         let script = self.context.script.clone();
-        self.run_script(operation_id, payload, cancel, &script, None)
-            .await
+        self.run_script(operation_id, payload, cancel, &script, None).await
     }
 
     /// `app`: the runtime app to run against, in place of the configuration's.
@@ -949,11 +731,7 @@ impl ControlManager {
         script: &str,
         app: Option<&std::path::PathBuf>,
     ) -> Result<Value, Outcome> {
-        let unavailable = |text: String| Outcome {
-            ok: false,
-            code: Some("config-unavailable"),
-            text: Some(text),
-        };
+        let unavailable = |text: String| Outcome { ok: false, code: Some("config-unavailable"), text: Some(text) };
         let spec = self.launch_spec_for(script, app).map_err(unavailable)?;
         let mut command = tokio::process::Command::new(&spec.program);
         command
@@ -1059,11 +837,7 @@ impl ControlManager {
                     task.abort();
                 }
                 return Err(if matches!(stop, Stop::Cancelled) {
-                    Outcome {
-                        ok: false,
-                        code: Some("config-cancelled"),
-                        text: None,
-                    }
+                    Outcome { ok: false, code: Some("config-cancelled"), text: None }
                 } else {
                     Outcome {
                         ok: false,
@@ -1084,14 +858,10 @@ impl ControlManager {
             Some(task) => task.await.unwrap_or_default(),
             None => Vec::new(),
         };
-        let failed = |text: &str| Outcome {
-            ok: false,
-            code: Some("config-failed"),
-            text: Some(text.into()),
-        };
+        let failed = |text: &str| Outcome { ok: false, code: Some("config-failed"), text: Some(text.into()) };
         let status = status.map_err(|_| failed("Cannot check the configuration service"))?;
-        let value: Value = serde_json::from_slice(&stdout)
-            .map_err(|_| failed("Invalid configuration service response"))?;
+        let value: Value =
+            serde_json::from_slice(&stdout).map_err(|_| failed("Invalid configuration service response"))?;
         if !status.success() {
             let text = value
                 .get("error")
@@ -1104,11 +874,7 @@ impl ControlManager {
 
     fn show_device(&self, operation_id: &str, device: adapter::DeviceCode) {
         let mut queue = self.lock();
-        let Some(running) = queue
-            .running
-            .as_mut()
-            .filter(|running| running.id == operation_id)
-        else {
+        let Some(running) = queue.running.as_mut().filter(|running| running.id == operation_id) else {
             return;
         };
         running.device = Some(device);
@@ -1120,9 +886,7 @@ impl ControlManager {
 /// operation that produced it (a catalog refresh's or decision's outcome, with
 /// a held revision), which goes with that operation's result.
 fn split_answer(mut answer: Value) -> (Value, Value) {
-    let catalog = answer
-        .as_object_mut()
-        .and_then(|object| object.remove("catalog"));
+    let catalog = answer.as_object_mut().and_then(|object| object.remove("catalog"));
     let params = match catalog {
         Some(catalog) => json!({ "catalog": catalog }),
         None => json!({}),

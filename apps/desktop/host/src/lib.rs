@@ -17,16 +17,16 @@ pub mod awake;
 pub mod control;
 mod environment;
 pub mod events;
-mod files;
 pub mod installation;
+mod files;
 pub mod known_models;
 pub mod provider_answers;
 mod provider_error;
-pub mod run_marks;
 pub mod runtime;
-pub mod session;
-pub mod sessions_repair;
+pub mod run_marks;
 pub mod waiting_messages;
+pub mod sessions_repair;
+pub mod session;
 pub mod web_access;
 
 use session::{ApiError, CreateRequest, SendRequest, SessionManager};
@@ -149,10 +149,7 @@ impl HostLock {
                     Ok(()) => {}
                     Err(std::fs::TryLockError::WouldBlock) if wait => {
                         // Said once, so a window that gives up waiting can tell why.
-                        eprintln!(
-                            "Waiting for the previous jouzu-host to stop. {}",
-                            live_host_message(home)
-                        );
+                        eprintln!("Waiting for the previous jouzu-host to stop. {}", live_host_message(home));
                         file.lock()
                             .map_err(|error| format!("Cannot lock {}: {error}", path.display()))?;
                     }
@@ -278,9 +275,7 @@ pub fn log(home: &Path, level: &str, event: &str, fields: Value) {
     // sessions must never interleave (Windows appends are not atomic).
     static WRITER: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let line = format!("{record}\n");
-    let _guard = WRITER
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let _guard = WRITER.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     if let Ok(mut file) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
@@ -327,47 +322,47 @@ pub fn router(state: AppState) -> Router {
         .route("/runtime/{action}", axum::routing::post(runtime_operation))
         .route("/environment", get(read_environment))
         .route("/capabilities", get(capabilities))
-        .route(
-            "/web-access",
-            get(web_access_snapshot).put(update_web_access),
-        )
+        .route("/web-access", get(web_access_snapshot).put(update_web_access))
         .route(
             "/web-access/pairing",
             axum::routing::post(start_web_pairing).delete(cancel_web_pairing),
         )
-        .route(
-            "/web-access/devices",
-            axum::routing::delete(revoke_all_web_devices),
-        )
-        .route(
-            "/web-access/devices/{id}",
-            axum::routing::delete(revoke_web_device),
-        )
+        .route("/web-access/devices", axum::routing::delete(revoke_all_web_devices))
+        .route("/web-access/devices/{id}", axum::routing::delete(revoke_web_device))
         .route("/app", get(app_view))
         .route("/config/{kind}", axum::routing::post(config_enqueue))
-        .route(
-            "/config/operations/{id}/cancel",
-            axum::routing::post(config_cancel),
-        )
+        .route("/config/operations/{id}/cancel", axum::routing::post(config_cancel))
         .route("/events", get(global_events))
         .route("/models", get(models))
         .route("/tools", get(tools_snapshot).patch(update_tools))
         .route("/tools/refresh", axum::routing::post(refresh_tools))
-        .route(
-            "/attribution",
-            get(attribution_snapshot).put(update_attribution),
-        )
+        .route("/attribution", get(attribution_snapshot).put(update_attribution))
         .route("/mcp", get(mcp_snapshot))
-        .route("/workspaces", get(list_workspaces).post(add_workspaces))
-        .route("/workspaces/forget", axum::routing::post(forget_workspace))
+        .route(
+            "/workspaces",
+            get(list_workspaces).post(add_workspaces),
+        )
+        .route(
+            "/workspaces/forget",
+            axum::routing::post(forget_workspace),
+        )
         .route("/sessions", get(list_sessions).post(create_session))
         .route("/sessions/persisted", get(persisted_sessions))
         .route("/sessions/flow", get(session_flow))
         .route("/sessions/timing", get(session_timing))
         .route("/sessions/history", get(history_preview))
-        .route("/sessions/branch", axum::routing::post(branch_session))
-        .route("/sessions/recover", axum::routing::post(recover_session))
-        .route("/sessions/update", axum::routing::post(update_session))
+        .route(
+            "/sessions/branch",
+            axum::routing::post(branch_session),
+        )
+        .route(
+            "/sessions/recover",
+            axum::routing::post(recover_session),
+        )
+        .route(
+            "/sessions/update",
+            axum::routing::post(update_session),
+        )
         .route("/sessions/seen", axum::routing::post(session_seen))
         .route("/artifacts", get(list_artifacts))
         .route("/artifacts/counts", get(artifact_counts))
@@ -378,13 +373,13 @@ pub fn router(state: AppState) -> Router {
         .route("/files", get(list_files))
         .route("/files/snapshot", get(snapshot_files))
         .route("/files/read", get(read_file))
-        .route(
-            "/sessions/sanitize-images",
-            axum::routing::post(sanitize_session_images),
-        )
+        .route("/sessions/sanitize-images", axum::routing::post(sanitize_session_images))
         .route("/sessions/stop-all", axum::routing::post(stop_all_sessions))
         .route("/sessions/{id}", get(get_session))
-        .route("/sessions/{id}/messages", get(history).post(send_message))
+        .route(
+            "/sessions/{id}/messages",
+            get(history).post(send_message),
+        )
         .route(
             "/sessions/{id}/model",
             axum::routing::post(select_session_model),
@@ -397,8 +392,14 @@ pub fn router(state: AppState) -> Router {
             "/sessions/{id}/interrupt",
             axum::routing::post(interrupt_session),
         )
-        .route("/sessions/{id}/cancel", axum::routing::post(cancel_session))
-        .route("/sessions/{id}/queue", axum::routing::post(queue_session))
+        .route(
+            "/sessions/{id}/cancel",
+            axum::routing::post(cancel_session),
+        )
+        .route(
+            "/sessions/{id}/queue",
+            axum::routing::post(queue_session),
+        )
         .route(
             "/sessions/{id}/attachments/{attachment}",
             get(session_attachment),
@@ -407,10 +408,7 @@ pub fn router(state: AppState) -> Router {
         .route("/sessions/{id}/view", axum::routing::post(view_session))
         .route("/sessions/{id}/snapshot", get(session_snapshot))
         .route("/sessions/{id}/stats", get(session_stats))
-        .route(
-            "/sessions/{id}/compact",
-            axum::routing::post(compact_session),
-        )
+        .route("/sessions/{id}/compact", axum::routing::post(compact_session))
         .route("/sessions/{id}/export", axum::routing::post(export_session))
         .route("/sessions/{id}/reload", axum::routing::post(reload_session))
         .route("/sessions/{id}/events", get(session_events))
@@ -475,9 +473,7 @@ async fn read_artifact(
 ) -> Result<Json<Value>, ApiError> {
     artifacts::read(state.sessions.runtime_home(), &id)
         .map(Json)
-        .map_err(|message| {
-            ApiError::new(StatusCode::NOT_FOUND, "artifact-not-found", message, false)
-        })
+        .map_err(|message| ApiError::new(StatusCode::NOT_FOUND, "artifact-not-found", message, false))
 }
 
 async fn delete_artifact(
@@ -486,9 +482,7 @@ async fn delete_artifact(
 ) -> Result<Json<Value>, ApiError> {
     artifacts::delete(state.sessions.runtime_home(), &id)
         .map(|()| Json(json!({ "status": "deleted" })))
-        .map_err(|message| {
-            ApiError::new(StatusCode::NOT_FOUND, "artifact-not-found", message, false)
-        })
+        .map_err(|message| ApiError::new(StatusCode::NOT_FOUND, "artifact-not-found", message, false))
 }
 
 #[derive(Deserialize)]
@@ -496,10 +490,12 @@ struct FilesQuery {
     path: String,
 }
 
-async fn snapshot_files(Query(query): Query<FilesQuery>) -> Result<Json<Value>, ApiError> {
-    files::snapshot(&query.path)
-        .map(Json)
-        .map_err(|message| ApiError::bad_request(message))
+async fn snapshot_files(
+    Query(query): Query<FilesQuery>,
+) -> Result<Json<Value>, ApiError> {
+    files::snapshot(&query.path).map(Json).map_err(|message| {
+        ApiError::bad_request(message)
+    })
 }
 
 async fn list_files(
@@ -519,7 +515,9 @@ async fn list_files(
         .map_err(|message| ApiError::bad_request(message))
 }
 
-async fn read_file(Query(query): Query<FilesQuery>) -> Result<Json<Value>, ApiError> {
+async fn read_file(
+    Query(query): Query<FilesQuery>,
+) -> Result<Json<Value>, ApiError> {
     files::read(&query.path)
         .map(Json)
         .map_err(|message| ApiError::bad_request(message))
@@ -675,11 +673,11 @@ async fn history_preview(
     State(state): State<AppState>,
     Query(query): Query<MessagesQuery>,
 ) -> Result<Json<Value>, ApiError> {
-    Ok(Json(state.sessions.messages(
-        &query.session_path,
-        query.limit,
-        query.before,
-    )?))
+    Ok(Json(
+        state
+            .sessions
+            .messages(&query.session_path, query.limit, query.before)?,
+    ))
 }
 
 #[derive(Deserialize)]
@@ -776,9 +774,7 @@ async fn view_session(
 ) -> Result<Json<Value>, ApiError> {
     let session = state.sessions.get(&id).ok_or_else(session_not_found)?;
     state.sessions.hold(request.client_id.trim(), &session.id);
-    Ok(Json(
-        json!({ "sessionId": session.id, "cursor": session.cursor() }),
-    ))
+    Ok(Json(json!({ "sessionId": session.id, "cursor": session.cursor() })))
 }
 
 async fn get_session(
@@ -865,10 +861,7 @@ async fn session_stats(
         return Ok(Json(json!({ "stats": null })));
     }
     let stats = session
-        .request(
-            json!({ "type": "get_session_stats" }),
-            Duration::from_secs(10),
-        )
+        .request(json!({ "type": "get_session_stats" }), Duration::from_secs(10))
         .await?;
     Ok(Json(json!({ "stats": stats })))
 }
@@ -954,9 +947,7 @@ async fn queue_session(
         "continue" => Ok(Json(session.continue_queue()?)),
         "discard" => Ok(Json(session.discard_queue()?)),
         "retry" => Ok(Json(session.retry_failed()?)),
-        _ => Err(ApiError::bad_request(
-            "queue action must be continue, discard or retry",
-        )),
+        _ => Err(ApiError::bad_request("queue action must be continue, discard or retry")),
     }
 }
 
@@ -1156,12 +1147,7 @@ async fn config_enqueue(
         Value::Null
     } else {
         serde_json::from_slice(&body).map_err(|_| {
-            ApiError::new(
-                StatusCode::BAD_REQUEST,
-                "config-invalid",
-                "The request body is not JSON",
-                false,
-            )
+            ApiError::new(StatusCode::BAD_REQUEST, "config-invalid", "The request body is not JSON", false)
         })?
     };
     state
@@ -1170,10 +1156,7 @@ async fn config_enqueue(
         .map(|accepted| (StatusCode::ACCEPTED, Json(accepted)))
 }
 
-async fn config_cancel(
-    State(state): State<AppState>,
-    AxumPath(id): AxumPath<String>,
-) -> Result<StatusCode, ApiError> {
+async fn config_cancel(State(state): State<AppState>, AxumPath(id): AxumPath<String>) -> Result<StatusCode, ApiError> {
     if state.control.cancel(&id) {
         Ok(StatusCode::NO_CONTENT)
     } else {
@@ -1371,10 +1354,7 @@ async fn root(
     uri: Uri,
 ) -> Response {
     // The internal token is never exchanged on a web access listener.
-    if matches!(
-        listener.map(|value| value.0),
-        Some(web_access::Listener::Web { .. })
-    ) {
+    if matches!(listener.map(|value| value.0), Some(web_access::Listener::Web { .. })) {
         return serve_index(&state).await;
     }
     let query = query_map(uri.query().unwrap_or(""));
@@ -1414,13 +1394,7 @@ struct UiTiming {
     client_message_id: Option<String>,
 }
 
-const UI_TIMING_MARKS: &[&str] = &[
-    "ui.boot",
-    "loading.ready",
-    "message.shown",
-    "first_output.shown",
-    "stop.shown",
-];
+const UI_TIMING_MARKS: &[&str] = &["ui.boot", "loading.ready", "message.shown", "first_output.shown", "stop.shown"];
 
 async fn record_ui_timing(
     State(state): State<AppState>,
@@ -1498,9 +1472,7 @@ async fn aim_warm_runtime(
     let workspace = std::fs::canonicalize(&request.workspace_path)
         .map_err(|_| ApiError::bad_request("workspacePath is unavailable"))?;
     if !workspace.is_dir() || !state.sessions.workspace_allowed(&request.workspace_path) {
-        return Err(ApiError::bad_request(
-            "workspacePath must be a known folder",
-        ));
+        return Err(ApiError::bad_request("workspacePath must be a known folder"));
     }
     // In the spelling this folder's sessions already use.
     let text = state.sessions.folder_text(&workspace);
@@ -1533,7 +1505,9 @@ async fn host_status(State(state): State<AppState>) -> Json<Value> {
     Json(state.sessions.status())
 }
 
-async fn read_environment(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
+async fn read_environment(
+    State(state): State<AppState>,
+) -> Result<Json<Value>, ApiError> {
     environment::read(state.sessions.runtime_home())
         .map(|entries| Json(json!({ "entries": entries })))
         .map_err(ApiError::bad_request)
@@ -1643,11 +1617,7 @@ fn read_tools_settings(value: &Value) -> Value {
 /// The jouzu-attribution extension reads this file at every shell tool call
 /// and every run, so a change applies at once and nothing is restarted.
 fn attribution_path(state: &AppState) -> PathBuf {
-    state
-        .sessions
-        .runtime_home()
-        .join("agent")
-        .join("attribution.json")
+    state.sessions.runtime_home().join("agent").join("attribution.json")
 }
 
 /// `author` ("Commit as Jouzu Desktop") is kept as saved; the extension uses it
@@ -1685,22 +1655,15 @@ async fn update_attribution(
                 next[key] = json!(value);
                 changed = true;
             }
-            Some(_) => {
-                return Err(ApiError::bad_request(format!(
-                    "{key} must be true or false"
-                )))
-            }
+            Some(_) => return Err(ApiError::bad_request(format!("{key} must be true or false"))),
         }
     }
     if !changed {
-        return Err(ApiError::bad_request(
-            "enabled or author must be true or false",
-        ));
+        return Err(ApiError::bad_request("enabled or author must be true or false"));
     }
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|error| {
-            ApiError::internal(format!("Could not create the agent folder: {error}"))
-        })?;
+        std::fs::create_dir_all(parent)
+            .map_err(|error| ApiError::internal(format!("Could not create the agent folder: {error}")))?;
     }
     let temp = path.with_extension("json.tmp");
     std::fs::write(&temp, format!("{next}\n"))
@@ -1764,11 +1727,7 @@ fn image_tool_field(key: &str, value: &Value) -> Result<Value, ApiError> {
             .as_u64()
             .filter(|max| (1..=10).contains(max))
             .map(|max| json!(max)),
-        _ => {
-            return Err(ApiError::bad_request(format!(
-                "{key} is not an image setting"
-            )))
-        }
+        _ => return Err(ApiError::bad_request(format!("{key} is not an image setting"))),
     };
     checked.ok_or_else(|| ApiError::bad_request(format!("{key} is invalid")))
 }
@@ -1800,9 +1759,8 @@ async fn update_tools(
         image.extend(checked);
     }
     if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|error| {
-            ApiError::internal(format!("Could not create the tools folder: {error}"))
-        })?;
+        std::fs::create_dir_all(parent)
+            .map_err(|error| ApiError::internal(format!("Could not create the tools folder: {error}")))?;
     }
     let temp = path.with_extension("json.tmp");
     std::fs::write(&temp, format!("{current}\n"))
@@ -1880,11 +1838,9 @@ async fn capabilities(
     State(state): State<AppState>,
     listener: Option<axum::Extension<web_access::Listener>>,
 ) -> Json<Value> {
-    let scopes = state.web.scopes(
-        listener
-            .map(|value| value.0)
-            .unwrap_or(web_access::Listener::Internal),
-    );
+    let scopes = state
+        .web
+        .scopes(listener.map(|value| value.0).unwrap_or(web_access::Listener::Internal));
     let default_workspace = default_workspace();
     Json(json!({
         "contract": "2026-11-12",
@@ -1916,9 +1872,7 @@ async fn history(
     Query(query): Query<HistoryQuery>,
 ) -> Result<Json<Value>, ApiError> {
     let session = state.sessions.get(&id).ok_or_else(session_not_found)?;
-    Ok(Json(
-        session.history(query.limit.unwrap_or(200), query.before),
-    ))
+    Ok(Json(session.history(query.limit.unwrap_or(200), query.before)))
 }
 
 /// An image of a user message in the session's history, by the id the history
@@ -1930,9 +1884,7 @@ async fn session_attachment(
 ) -> Result<Json<Value>, ApiError> {
     let session = state.sessions.get(&id).ok_or_else(session_not_found)?;
     let (mime_type, data) = session.attachment(&attachment)?;
-    Ok(Json(
-        json!({ "id": attachment, "mimeType": mime_type, "data": data }),
-    ))
+    Ok(Json(json!({ "id": attachment, "mimeType": mime_type, "data": data })))
 }
 
 /// A request the host could not serve leaves a line in host.log with what the
@@ -1946,9 +1898,7 @@ async fn log_failures(State(state): State<AppState>, request: Request, next: Nex
     }
     let status = response.status();
     let (parts, body) = response.into_parts();
-    let bytes = axum::body::to_bytes(body, 64 * 1024)
-        .await
-        .unwrap_or_default();
+    let bytes = axum::body::to_bytes(body, 64 * 1024).await.unwrap_or_default();
     let error = serde_json::from_slice::<Value>(&bytes)
         .ok()
         .and_then(|value| value.get("error").cloned())
@@ -2072,13 +2022,9 @@ fn desktop_origin(origin: &str) -> bool {
 
 fn apply_cors(response: &mut Response, origin: String) {
     if let Ok(value) = HeaderValue::from_str(&origin) {
-        response
-            .headers_mut()
-            .insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, value);
+        response.headers_mut().insert(header::ACCESS_CONTROL_ALLOW_ORIGIN, value);
     }
-    response
-        .headers_mut()
-        .insert(header::VARY, HeaderValue::from_static("origin"));
+    response.headers_mut().insert(header::VARY, HeaderValue::from_static("origin"));
     response.headers_mut().insert(
         header::ACCESS_CONTROL_ALLOW_METHODS,
         HeaderValue::from_static("GET, POST, PUT, DELETE, OPTIONS"),
@@ -2091,7 +2037,11 @@ fn apply_cors(response: &mut Response, origin: String) {
 
 /// Answer the desktop webview preflight and label its responses. The host guard and
 /// the token still decide every request.
-async fn desktop_cors(_state: State<AppState>, request: Request, next: Next) -> Response {
+async fn desktop_cors(
+    _state: State<AppState>,
+    request: Request,
+    next: Next,
+) -> Response {
     let origin = request
         .headers()
         .get(header::ORIGIN)
@@ -2374,8 +2324,7 @@ async fn update_web_access(
     let mode = update.mode;
     let networks = update.networks.clone();
     if let Err(message) = state.web.update(update) {
-        return ApiError::new(StatusCode::BAD_REQUEST, "invalid-request", message, false)
-            .into_response();
+        return ApiError::new(StatusCode::BAD_REQUEST, "invalid-request", message, false).into_response();
     }
     log(
         state.sessions.home(),
@@ -2396,12 +2345,7 @@ async fn start_web_pairing(
     }
     match state.web.start_pairing() {
         Ok((code, lifetime)) => {
-            log(
-                state.sessions.home(),
-                "info",
-                "web.pairing.started",
-                json!({}),
-            );
+            log(state.sessions.home(), "info", "web.pairing.started", json!({}));
             Json(json!({
                 "code": code,
                 "expiresInSeconds": lifetime.as_secs(),
@@ -2436,28 +2380,11 @@ async fn revoke_web_device(
     }
     match state.web.revoke(Some(&id)) {
         Ok(true) => {
-            log(
-                state.sessions.home(),
-                "info",
-                "web.device.revoked",
-                json!({ "device": id }),
-            );
+            log(state.sessions.home(), "info", "web.device.revoked", json!({ "device": id }));
             Json(state.web.snapshot()).into_response()
         }
-        Ok(false) => ApiError::new(
-            StatusCode::NOT_FOUND,
-            "invalid-request",
-            "No such device",
-            false,
-        )
-        .into_response(),
-        Err(message) => ApiError::new(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "internal",
-            message,
-            false,
-        )
-        .into_response(),
+        Ok(false) => ApiError::new(StatusCode::NOT_FOUND, "invalid-request", "No such device", false).into_response(),
+        Err(message) => ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "internal", message, false).into_response(),
     }
 }
 
@@ -2470,21 +2397,10 @@ async fn revoke_all_web_devices(
     }
     match state.web.revoke(None) {
         Ok(_) => {
-            log(
-                state.sessions.home(),
-                "info",
-                "web.device.revoked",
-                json!({ "device": "all" }),
-            );
+            log(state.sessions.home(), "info", "web.device.revoked", json!({ "device": "all" }));
             Json(state.web.snapshot()).into_response()
         }
-        Err(message) => ApiError::new(
-            StatusCode::INTERNAL_SERVER_ERROR,
-            "internal",
-            message,
-            false,
-        )
-        .into_response(),
+        Err(message) => ApiError::new(StatusCode::INTERNAL_SERVER_ERROR, "internal", message, false).into_response(),
     }
 }
 
@@ -2503,11 +2419,7 @@ async fn pair_device(State(state): State<AppState>, request: Request) -> Respons
     let Some(code) = query.get("code").filter(|value| !value.trim().is_empty()) else {
         return pair_page(None);
     };
-    let name = web_access::device_name(
-        headers
-            .get(header::USER_AGENT)
-            .and_then(|value| value.to_str().ok()),
-    );
+    let name = web_access::device_name(headers.get(header::USER_AGENT).and_then(|value| value.to_str().ok()));
     match state.web.complete_pairing(code, &name, local, peer) {
         Ok((credential, network)) => {
             log(
@@ -2524,9 +2436,7 @@ async fn pair_device(State(state): State<AppState>, request: Request) -> Respons
             match HeaderValue::from_str(&cookie) {
                 Ok(value) => {
                     response.headers_mut().insert(header::SET_COOKIE, value);
-                    response
-                        .headers_mut()
-                        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+                    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
                     response
                 }
                 Err(_) => forbidden("Pairing failed"),
@@ -2546,10 +2456,7 @@ async fn pair_device(State(state): State<AppState>, request: Request) -> Respons
 
 fn pair_page(error: Option<String>) -> Response {
     let escape = |text: &str| {
-        text.replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;")
-            .replace('"', "&quot;")
+        text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
     };
     let error = error
         .map(|message| format!("<p class=\"error\" role=\"alert\">{}</p>", escape(&message)))
@@ -2571,9 +2478,8 @@ struct WebListener {
     stop: tokio::sync::oneshot::Sender<()>,
 }
 
-static WEB_LISTENERS: std::sync::OnceLock<
-    tokio::sync::Mutex<HashMap<std::net::SocketAddr, WebListener>>,
-> = std::sync::OnceLock::new();
+static WEB_LISTENERS: std::sync::OnceLock<tokio::sync::Mutex<HashMap<std::net::SocketAddr, WebListener>>> =
+    std::sync::OnceLock::new();
 
 /// Starts and stops web access listeners so they match the saved scope and the
 /// current interface addresses. Safe to call at any time.
@@ -2589,12 +2495,7 @@ pub async fn reconcile_web_access(state: &AppState) {
     for address in stale {
         if let Some(listener) = listeners.remove(&address) {
             let _ = listener.stop.send(());
-            log(
-                state.sessions.home(),
-                "info",
-                "web.listener.stopped",
-                json!({ "address": address.to_string() }),
-            );
+            log(state.sessions.home(), "info", "web.listener.stopped", json!({ "address": address.to_string() }));
         }
     }
     let mut failures = HashMap::new();
@@ -2605,9 +2506,7 @@ pub async fn reconcile_web_access(state: &AppState) {
         match tokio::net::TcpListener::bind(address).await {
             Ok(tcp) => {
                 let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
-                let app = router(state.clone()).layer(axum::Extension(web_access::Listener::Web {
-                    local: *address,
-                }));
+                let app = router(state.clone()).layer(axum::Extension(web_access::Listener::Web { local: *address }));
                 let home = state.sessions.home().to_path_buf();
                 let served = *address;
                 tokio::spawn(async move {
@@ -2620,29 +2519,14 @@ pub async fn reconcile_web_access(state: &AppState) {
                     })
                     .await;
                     if let Err(error) = result {
-                        log(
-                            &home,
-                            "error",
-                            "web.listener.failed",
-                            json!({ "address": served.to_string(), "error": error.to_string() }),
-                        );
+                        log(&home, "error", "web.listener.failed", json!({ "address": served.to_string(), "error": error.to_string() }));
                     }
                 });
-                log(
-                    state.sessions.home(),
-                    "info",
-                    "web.listener.started",
-                    json!({ "address": address.to_string() }),
-                );
+                log(state.sessions.home(), "info", "web.listener.started", json!({ "address": address.to_string() }));
                 listeners.insert(*address, WebListener { stop });
             }
             Err(error) => {
-                log(
-                    state.sessions.home(),
-                    "error",
-                    "web.listener.failed",
-                    json!({ "address": address.to_string(), "error": error.to_string() }),
-                );
+                log(state.sessions.home(), "error", "web.listener.failed", json!({ "address": address.to_string(), "error": error.to_string() }));
                 failures.insert(*address, error.to_string());
             }
         }
@@ -2714,31 +2598,27 @@ mod tests {
             .unwrap()
     }
 
+
     /// One raw HTTP/1.1 exchange over a real socket, so the web listener sees a
     /// real peer address. Returns the status line, headers and body as text.
     async fn raw(address: std::net::SocketAddr, path: &str, extra: &str) -> String {
         use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
         let mut stream = tokio::net::TcpStream::connect(address).await.unwrap();
-        let request =
-            format!("GET {path} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n{extra}\r\n");
+        let request = format!(
+            "GET {path} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n{extra}\r\n"
+        );
         stream.write_all(request.as_bytes()).await.unwrap();
         let mut response = Vec::new();
-        let _ =
-            tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut response)).await;
+        let _ = tokio::time::timeout(Duration::from_secs(5), stream.read_to_end(&mut response)).await;
         String::from_utf8_lossy(&response).into_owned()
     }
 
     fn set_cookie(response: &str) -> Option<String> {
         response.lines().find_map(|line| {
             let lower = line.to_ascii_lowercase();
-            lower.starts_with("set-cookie:").then(|| {
-                line["set-cookie:".len()..]
-                    .trim()
-                    .split(';')
-                    .next()
-                    .unwrap()
-                    .to_string()
-            })
+            lower
+                .starts_with("set-cookie:")
+                .then(|| line["set-cookie:".len()..].trim().split(';').next().unwrap().to_string())
         })
     }
 
@@ -2757,23 +2637,16 @@ mod tests {
 
         state
             .web
-            .update(web_access::Update {
-                mode: web_access::Mode::Local,
-                networks: vec![],
-            })
+            .update(web_access::Update { mode: web_access::Mode::Local, networks: vec![] })
             .unwrap();
         reconcile_web_access(&state).await;
         let address = state.web.desired()[0];
         assert!(address.ip().is_loopback());
 
         // Unpaired: API refused, pages redirect to pairing, the internal token does not help.
-        assert!(raw(address, "/v1/capabilities", "")
-            .await
-            .starts_with("HTTP/1.1 401"));
+        assert!(raw(address, "/v1/capabilities", "").await.starts_with("HTTP/1.1 401"));
         let token = format!("Authorization: Bearer {}\r\n", "a".repeat(64));
-        assert!(raw(address, "/v1/capabilities", &token)
-            .await
-            .starts_with("HTTP/1.1 401"));
+        assert!(raw(address, "/v1/capabilities", &token).await.starts_with("HTTP/1.1 401"));
         let index = raw(address, &format!("/?token={}", "a".repeat(64)), "").await;
         assert!(set_cookie(&index).is_none(), "{index}");
         assert!(raw(address, "/", "").await.contains("location: /pair"));
@@ -2792,15 +2665,8 @@ mod tests {
 
         // Pair.
         let (code, _) = state.web.start_pairing().unwrap();
-        assert!(raw(address, "/pair?code=WRONGWRO", "")
-            .await
-            .contains("not correct"));
-        let paired = raw(
-            address,
-            &format!("/pair?code={code}"),
-            "User-Agent: Firefox/120 (Windows)\r\n",
-        )
-        .await;
+        assert!(raw(address, "/pair?code=WRONGWRO", "").await.contains("not correct"));
+        let paired = raw(address, &format!("/pair?code={code}"), "User-Agent: Firefox/120 (Windows)\r\n").await;
         let cookie = set_cookie(&paired).expect("device cookie");
         assert!(cookie.starts_with(web_access::DEVICE_COOKIE));
         let header = format!("Cookie: {cookie}\r\n");
@@ -2808,9 +2674,7 @@ mod tests {
         assert!(capabilities.starts_with("HTTP/1.1 200"), "{capabilities}");
         assert!(capabilities.contains("\"loopback\""));
         // A paired browser still cannot manage web access.
-        assert!(raw(address, "/v1/web-access", &header)
-            .await
-            .starts_with("HTTP/1.1 403"));
+        assert!(raw(address, "/v1/web-access", &header).await.starts_with("HTTP/1.1 403"));
         // The cookie means nothing on the internal listener.
         let internal = router(state.clone());
         let request = Request::builder()
@@ -2831,10 +2695,7 @@ mod tests {
             stream.write_all(request.as_bytes()).await.unwrap();
         }
         tokio::time::sleep(Duration::from_millis(200)).await;
-        let device = state.web.snapshot()["devices"][0]["id"]
-            .as_str()
-            .unwrap()
-            .to_string();
+        let device = state.web.snapshot()["devices"][0]["id"].as_str().unwrap().to_string();
         assert!(state.web.revoke(Some(&device)).unwrap());
         {
             use tokio::io::AsyncReadExt as _;
@@ -2858,17 +2719,12 @@ mod tests {
             assert!(ended.is_ok(), "the revoked device's event stream must end");
             assert!(String::from_utf8_lossy(&response).starts_with("HTTP/1.1 200"));
         }
-        assert!(raw(address, "/v1/capabilities", &header)
-            .await
-            .starts_with("HTTP/1.1 401"));
+        assert!(raw(address, "/v1/capabilities", &header).await.starts_with("HTTP/1.1 401"));
 
         // Off: the listener closes.
         state
             .web
-            .update(web_access::Update {
-                mode: web_access::Mode::Off,
-                networks: vec![],
-            })
+            .update(web_access::Update { mode: web_access::Mode::Off, networks: vec![] })
             .unwrap();
         reconcile_web_access(&state).await;
         tokio::time::sleep(Duration::from_millis(200)).await;
@@ -2911,21 +2767,13 @@ mod tests {
         let (status, _, body) = call(app.clone(), post("/v1/config/nope", "{}")).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
         assert!(body.contains("config-unknown-kind"), "{body}");
-        let (status, _, body) = call(
-            app.clone(),
-            post("/v1/config/provider-key", "{\"provider\":\"a\"}"),
-        )
-        .await;
+        let (status, _, body) = call(app.clone(), post("/v1/config/provider-key", "{\"provider\":\"a\"}")).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
         assert!(body.contains("config-invalid"), "{body}");
         let (status, _, body) = call(app.clone(), post("/v1/config/status", "not json")).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
         assert!(body.contains("config-invalid"), "{body}");
-        let (status, _, body) = call(
-            app.clone(),
-            post("/v1/config/operations/op-none/cancel", ""),
-        )
-        .await;
+        let (status, _, body) = call(app.clone(), post("/v1/config/operations/op-none/cancel", "")).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
 
         let (status, _, body) = call(app.clone(), post("/v1/config/status", "")).await;
@@ -2943,16 +2791,9 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(25)).await;
         }
         // This host has no control program to run: the read fails with a reason.
-        assert_eq!(
-            seen["config"]["lastResult"]["status"]["ok"], false,
-            "{seen}"
-        );
-        assert_eq!(
-            seen["config"]["lastResult"]["status"]["code"], "config-unavailable",
-            "{seen}"
-        );
-        let (status, _, _) =
-            call(app.clone(), post("/v1/control", "{\"action\":\"status\"}")).await;
+        assert_eq!(seen["config"]["lastResult"]["status"]["ok"], false, "{seen}");
+        assert_eq!(seen["config"]["lastResult"]["status"]["code"], "config-unavailable", "{seen}");
+        let (status, _, _) = call(app.clone(), post("/v1/control", "{\"action\":\"status\"}")).await;
         assert_ne!(status, StatusCode::OK);
     }
 
@@ -3103,10 +2944,7 @@ mod tests {
         assert_eq!(value["hostVersion"], "0.1.0");
         assert_eq!(value["build"], BUILD_ID);
         assert_eq!(value["port"], 40123);
-        assert!(
-            value.get("token").is_none(),
-            "the token is never written (#130)"
-        );
+        assert!(value.get("token").is_none(), "the token is never written (#130)");
         assert!(value["startedAt"].as_str().unwrap().contains('T'));
 
         remove_host_file(home.path(), 40123);
@@ -3251,9 +3089,7 @@ mod tests {
             lock
         });
         assert!(
-            waited
-                .recv_timeout(std::time::Duration::from_millis(300))
-                .is_err(),
+            waited.recv_timeout(std::time::Duration::from_millis(300)).is_err(),
             "the lock was taken while the previous host held it"
         );
         drop(previous);
@@ -3364,10 +3200,7 @@ mod session_tests {
             started: Instant::now(),
             version: "0.1.0".to_string(),
             sessions: manager,
-            control: Arc::new(
-                control::ControlManager::new(&home, &home, None, &home.join("data"), None)
-                    .expect("control manager"),
-            ),
+            control: Arc::new(control::ControlManager::new(&home, &home, None, &home.join("data"), None).expect("control manager")),
             events: events::EventHub::new(),
             web: Arc::new(web_access::WebAccess::disabled()),
         }
@@ -3533,18 +3366,15 @@ mod session_tests {
         let state = session
             .request(json!({ "type": "get_state" }), Duration::from_secs(2))
             .await;
-        assert!(
-            state.is_ok(),
-            "recovered runtime did not answer get_state: {state:?}"
-        );
+        assert!(state.is_ok(), "recovered runtime did not answer get_state: {state:?}");
         session.send("after-crash", "again").unwrap();
         wait_until(|| {
-            session.history(50, None)["messages"]
+            session
+                .history(50, None)["messages"]
                 .as_array()
-                .is_some_and(|rows| {
-                    rows.iter()
-                        .any(|row| row["kind"] == "assistant" && row["text"] == "again")
-                })
+                .is_some_and(|rows| rows.iter().any(|row| {
+                    row["kind"] == "assistant" && row["text"] == "again"
+                }))
         })
         .await;
     }
@@ -3553,20 +3383,17 @@ mod session_tests {
     async fn a_restart_releases_the_flow_hold_once() {
         let log = tempfile::NamedTempFile::new().unwrap();
         let log_path = log.path().to_str().unwrap().to_string();
-        let (manager, _home, workspace) = manager_with_env(
-            50,
-            &[
+        let (manager, _home, workspace) =
+            manager_with_env(50, &[
                 ("FAKE_RUNTIME_PROMPT_LOG", &log_path),
                 ("FAKE_RUNTIME_DELAY_MS", "1000"),
-            ],
-        );
+            ]);
         let session = manager
             .create(workspace.path().to_str().unwrap(), None, None)
             .unwrap();
         wait_status(&session, Status::Idle).await;
         session.send("before-crash", "hello").unwrap();
-        wait_until(|| std::fs::read_to_string(&log_path).is_ok_and(|text| text.contains("hello")))
-            .await;
+        wait_until(|| std::fs::read_to_string(&log_path).is_ok_and(|text| text.contains("hello"))).await;
         let previous = session.runtime_pid().expect("runtime pid");
         kill_tree(previous);
         wait_until(|| {
@@ -3583,51 +3410,36 @@ mod session_tests {
     async fn the_hosts_own_flow_release_is_tagged_and_answered_after_its_reply() {
         let log = tempfile::NamedTempFile::new().unwrap();
         let log_path = log.path().to_str().unwrap().to_string();
-        let (manager, _home, workspace) = manager_with_env(
-            50,
-            &[
-                ("FAKE_RUNTIME_PROMPT_LOG", &log_path),
-                ("FAKE_RUNTIME_DELAY_MS", "1000"),
-                ("FAKE_RUNTIME_FLOW_NOTICES", "1"),
-            ],
-        );
+        let (manager, _home, workspace) = manager_with_env(50, &[
+            ("FAKE_RUNTIME_PROMPT_LOG", &log_path),
+            ("FAKE_RUNTIME_DELAY_MS", "1000"),
+            ("FAKE_RUNTIME_FLOW_NOTICES", "1"),
+        ]);
         let session = manager
             .create(workspace.path().to_str().unwrap(), None, None)
             .unwrap();
         wait_status(&session, Status::Idle).await;
         session.send("before-crash", "hello").unwrap();
-        wait_until(|| std::fs::read_to_string(&log_path).is_ok_and(|text| text.contains("hello")))
-            .await;
+        wait_until(|| std::fs::read_to_string(&log_path).is_ok_and(|text| text.contains("hello"))).await;
         let (_, crashed_at) = session.events_after(0);
         let previous = session.runtime_pid().expect("runtime pid");
         kill_tree(previous);
         wait_until(|| {
             session.status() == Status::Idle
                 && session.runtime_pid().is_some_and(|pid| pid != previous)
-                && session
-                    .events_after(crashed_at)
-                    .0
-                    .iter()
-                    .any(|event| event.event == "session.command_done")
+                && session.events_after(crashed_at).0.iter().any(|event| event.event == "session.command_done")
         })
         .await;
         let flow: Vec<String> = session
             .events_after(crashed_at)
             .0
             .iter()
-            .filter(|event| {
-                event.event == "session.notice" || event.event == "session.command_done"
-            })
+            .filter(|event| event.event == "session.notice" || event.event == "session.command_done")
             .map(|event| match event.event.as_str() {
                 "session.notice" => format!(
                     "notice[{}]:{}",
                     event.data["command"]["origin"].as_str().unwrap_or("-"),
-                    event.data["message"]
-                        .as_str()
-                        .unwrap_or("")
-                        .split(':')
-                        .next()
-                        .unwrap_or("")
+                    event.data["message"].as_str().unwrap_or("").split(':').next().unwrap_or("")
                 ),
                 _ => format!(
                     "done[{}]:{}:{}",
@@ -3639,10 +3451,7 @@ mod session_tests {
             .collect();
         // The recovery announcement runs on its own in the runtime, so it can land
         // before or inside the release's window; only its place before the reply counts.
-        assert!(
-            flow[0].ends_with(":Flow control is holding automated work"),
-            "{flow:?}"
-        );
+        assert!(flow[0].ends_with(":Flow control is holding automated work"), "{flow:?}");
         assert_eq!(
             flow[1..],
             [
@@ -3661,12 +3470,7 @@ mod session_tests {
             .unwrap();
         wait_status(&session, Status::Idle).await;
         session.send("first", "one").unwrap();
-        wait_until(|| {
-            session.history(50, None)["messages"]
-                .as_array()
-                .is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))
-        })
-        .await;
+        wait_until(|| session.history(50, None)["messages"].as_array().is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))).await;
         session.send("second", "two").unwrap();
         wait_until(|| {
             session.status() == Status::Idle
@@ -3680,25 +3484,11 @@ mod session_tests {
             .as_array()
             .unwrap()
             .iter()
-            .map(|row| {
-                format!(
-                    "{}:{}",
-                    row["kind"].as_str().unwrap_or(""),
-                    row["text"].as_str().unwrap_or("")
-                )
-            })
+            .map(|row| format!("{}:{}", row["kind"].as_str().unwrap_or(""), row["text"].as_str().unwrap_or("")))
             .collect();
         rows.reverse();
-        assert_eq!(
-            rows,
-            vec!["user:one", "assistant:one", "user:two", "assistant:two"],
-            "{history}"
-        );
-        assert!(history["messages"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|row| row.get("queued").is_none()));
+        assert_eq!(rows, vec!["user:one", "assistant:one", "user:two", "assistant:two"], "{history}");
+        assert!(history["messages"].as_array().unwrap().iter().all(|row| row.get("queued").is_none()));
     }
 
     #[tokio::test]
@@ -3721,13 +3511,7 @@ mod session_tests {
             .as_array()
             .unwrap()
             .iter()
-            .map(|row| {
-                format!(
-                    "{}{}",
-                    row["kind"].as_str().unwrap_or(""),
-                    if row["partial"] == true { "*" } else { "" }
-                )
-            })
+            .map(|row| format!("{}{}", row["kind"].as_str().unwrap_or(""), if row["partial"] == true { "*" } else { "" }))
             .collect();
         rows.reverse();
         // A waiting message is in the queue, not yet in the conversation.
@@ -3742,13 +3526,7 @@ mod session_tests {
             .as_array()
             .unwrap()
             .iter()
-            .map(|row| {
-                format!(
-                    "{}:{}",
-                    row["kind"].as_str().unwrap_or(""),
-                    row["text"].as_str().unwrap_or("")
-                )
-            })
+            .map(|row| format!("{}:{}", row["kind"].as_str().unwrap_or(""), row["text"].as_str().unwrap_or("")))
             .collect();
         rows.reverse();
         rows
@@ -3780,12 +3558,7 @@ mod session_tests {
             .unwrap();
         wait_status(&session, Status::Idle).await;
         session.send("first", "one").unwrap();
-        wait_until(|| {
-            session.history(50, None)["messages"]
-                .as_array()
-                .is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))
-        })
-        .await;
+        wait_until(|| session.history(50, None)["messages"].as_array().is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))).await;
         let receipt = session.send("second", "two").unwrap();
         assert_eq!(receipt["waiting"], true, "{receipt}");
         session.send("third", "three").unwrap();
@@ -3795,18 +3568,11 @@ mod session_tests {
         wait_until(|| session.status() == Status::Idle && queue_texts(&session).is_empty()).await;
         let rows = conversation(&session);
         let users: Vec<&String> = rows.iter().filter(|row| row.starts_with("user:")).collect();
-        assert_eq!(
-            users,
-            vec!["user:one", "user:two", "user:three"],
-            "{rows:?}"
-        );
+        assert_eq!(users, vec!["user:one", "user:two", "user:three"], "{rows:?}");
         // Each steered message sits between replies of the same run, in order.
         let two = rows.iter().position(|row| row == "user:two").unwrap();
         let three = rows.iter().position(|row| row == "user:three").unwrap();
-        assert!(
-            !rows[two - 1].starts_with("user:") && !rows[three - 1].starts_with("user:"),
-            "{rows:?}"
-        );
+        assert!(!rows[two - 1].starts_with("user:") && !rows[three - 1].starts_with("user:"), "{rows:?}");
         assert!(rows.last().unwrap().starts_with("assistant:"), "{rows:?}");
         // They went in as steer, not as new prompts.
         let sent = std::fs::read_to_string(&prompt_log).unwrap();
@@ -3840,20 +3606,10 @@ mod session_tests {
         let rows = conversation(&session);
         let one = rows.iter().position(|row| row == "user:one").unwrap();
         let two = rows.iter().position(|row| row == "user:two").unwrap();
-        assert!(
-            rows[one + 1].starts_with("assistant:"),
-            "the first message is answered on its own: {rows:?}"
-        );
-        assert!(
-            two > one + 1 && !rows[two - 1].starts_with("user:"),
-            "{rows:?}"
-        );
+        assert!(rows[one + 1].starts_with("assistant:"), "the first message is answered on its own: {rows:?}");
+        assert!(two > one + 1 && !rows[two - 1].starts_with("user:"), "{rows:?}");
         let sent = std::fs::read_to_string(&prompt_log).unwrap();
-        assert_eq!(
-            sent.lines().collect::<Vec<_>>(),
-            vec!["one"],
-            "it went in as steer: {sent}"
-        );
+        assert_eq!(sent.lines().collect::<Vec<_>>(), vec!["one"], "it went in as steer: {sent}");
     }
 
     #[tokio::test]
@@ -3884,11 +3640,7 @@ mod session_tests {
         tokio::time::sleep(Duration::from_millis(800)).await;
         wait_until(|| session.status() == Status::Idle).await;
         let rows = conversation(&session);
-        assert_eq!(
-            rows.iter().filter(|row| *row == "user:two").count(),
-            1,
-            "{rows:?}"
-        );
+        assert_eq!(rows.iter().filter(|row| *row == "user:two").count(), 1, "{rows:?}");
         let sent = std::fs::read_to_string(&prompt_log).unwrap();
         let runs = sent.lines().count();
         assert!(runs <= 2, "{sent}");
@@ -3900,10 +3652,7 @@ mod session_tests {
         // abort in that window is a no-op there, so the host repeats it.
         let (manager, _home, workspace) = manager_with_env(
             50,
-            &[
-                ("FAKE_RUNTIME_INPUT_DELAY_MS", "300"),
-                ("FAKE_RUNTIME_DELAY_MS", "200"),
-            ],
+            &[("FAKE_RUNTIME_INPUT_DELAY_MS", "300"), ("FAKE_RUNTIME_DELAY_MS", "200")],
         );
         let session = manager
             .create(workspace.path().to_str().unwrap(), None, None)
@@ -3912,16 +3661,10 @@ mod session_tests {
         let (_, before) = session.events_after(0);
         session.send("early", "hello").unwrap();
         wait_until(|| session.status() == Status::Running).await;
-        assert_eq!(
-            session.cancel_message("early").unwrap()["status"],
-            "cancelling"
-        );
+        assert_eq!(session.cancel_message("early").unwrap()["status"], "cancelling");
         wait_until(|| session.status() == Status::Idle).await;
         let events = session.events_after(before).0;
-        let end = events
-            .iter()
-            .find(|event| event.event == "turn.end")
-            .expect("turn.end");
+        let end = events.iter().find(|event| event.event == "turn.end").expect("turn.end");
         assert_eq!(end.data["status"], "interrupted", "{:?}", end.data);
         let rows = conversation(&session);
         // At most what was already on its way when the repeated abort arrived.
@@ -3945,12 +3688,7 @@ mod session_tests {
             .unwrap();
         wait_status(&session, Status::Idle).await;
         session.send("first", "one").unwrap();
-        wait_until(|| {
-            session.history(50, None)["messages"]
-                .as_array()
-                .is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))
-        })
-        .await;
+        wait_until(|| session.history(50, None)["messages"].as_array().is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))).await;
         session.send("second", "two").unwrap();
         // The tool never finishes, so the run never reaches a step boundary.
         tokio::time::sleep(Duration::from_millis(300)).await;
@@ -3963,31 +3701,16 @@ mod session_tests {
         // A client that attaches now (a reopened window) sees the same queue.
         let snapshot = session.snapshot_event().data;
         assert_eq!(snapshot["queue"], summary["queue"], "{snapshot}");
-        assert!(
-            snapshot.get("failedTurn").is_some() && snapshot.get("firstOutput").is_some(),
-            "{snapshot}"
-        );
+        assert!(snapshot.get("failedTurn").is_some() && snapshot.get("firstOutput").is_some(), "{snapshot}");
         assert!(!conversation(&session).contains(&"user:two".to_string()));
         session.continue_queue().unwrap();
         // It runs as its own turn now (this fixture's runs wait on a tool).
-        wait_until(|| {
-            queue_texts(&session).is_empty()
-                && std::fs::read_to_string(&prompt_log).is_ok_and(|text| text.lines().count() == 2)
-        })
-        .await;
+        wait_until(|| queue_texts(&session).is_empty() && std::fs::read_to_string(&prompt_log).is_ok_and(|text| text.lines().count() == 2)).await;
         tokio::time::sleep(Duration::from_millis(300)).await;
         let rows = conversation(&session);
-        assert_eq!(
-            rows.iter().filter(|row| *row == "user:two").count(),
-            1,
-            "{rows:?}"
-        );
+        assert_eq!(rows.iter().filter(|row| *row == "user:two").count(), 1, "{rows:?}");
         let sent = std::fs::read_to_string(&prompt_log).unwrap();
-        assert_eq!(
-            sent.lines().collect::<Vec<_>>(),
-            vec!["one", "two"],
-            "{sent}"
-        );
+        assert_eq!(sent.lines().collect::<Vec<_>>(), vec!["one", "two"], "{sent}");
     }
 
     /// A run the runtime started itself (Flow continuing its work) is the
@@ -4004,10 +3727,7 @@ mod session_tests {
             200,
             &[
                 ("FAKE_RUNTIME_SELF_RUN", "ready"),
-                (
-                    "FAKE_RUNTIME_SELF_RUN_TEXT",
-                    "flow continues with task two of its list",
-                ),
+                ("FAKE_RUNTIME_SELF_RUN_TEXT", "flow continues with task two of its list"),
                 ("FAKE_RUNTIME_DELAY_MS", "40"),
                 ("FAKE_RUNTIME_PROMPT_LOG", &prompt_log),
                 ("FAKE_RUNTIME_STEER_LOG", &steer_log),
@@ -4019,46 +3739,18 @@ mod session_tests {
         wait_until(|| session.summary()["activeTurn"]["origin"] == "runtime").await;
         let summary = session.summary();
         assert_eq!(summary["status"], "running", "{summary}");
-        assert!(
-            summary["activeTurn"]["clientMessageId"].is_null(),
-            "{summary}"
-        );
+        assert!(summary["activeTurn"]["clientMessageId"].is_null(), "{summary}");
         let receipt = session.send("mine", "hello").unwrap();
         assert_eq!(receipt["waiting"], true, "a run is in progress: {receipt}");
         wait_until(|| session.status() == Status::Idle && queue_texts(&session).is_empty()).await;
         let summary = session.summary();
-        assert!(
-            summary["activeTurn"].is_null() && summary["failedTurn"].is_null(),
-            "{summary}"
-        );
+        assert!(summary["activeTurn"].is_null() && summary["failedTurn"].is_null(), "{summary}");
         let rows = conversation(&session);
-        assert_eq!(
-            rows.first().map(String::as_str),
-            Some("assistant:flow continues with task two of its list"),
-            "its reply is in history: {rows:?}"
-        );
-        assert_eq!(
-            rows.iter().filter(|row| *row == "user:hello").count(),
-            1,
-            "{rows:?}"
-        );
-        assert_eq!(
-            rows.last().map(String::as_str),
-            Some("assistant:hello"),
-            "{rows:?}"
-        );
-        assert_eq!(
-            std::fs::read_to_string(&steer_log)
-                .unwrap()
-                .lines()
-                .collect::<Vec<_>>(),
-            vec!["hello"]
-        );
-        assert_eq!(
-            std::fs::read_to_string(&prompt_log).unwrap_or_default(),
-            "",
-            "never a prompt"
-        );
+        assert_eq!(rows.first().map(String::as_str), Some("assistant:flow continues with task two of its list"), "its reply is in history: {rows:?}");
+        assert_eq!(rows.iter().filter(|row| *row == "user:hello").count(), 1, "{rows:?}");
+        assert_eq!(rows.last().map(String::as_str), Some("assistant:hello"), "{rows:?}");
+        assert_eq!(std::fs::read_to_string(&steer_log).unwrap().lines().collect::<Vec<_>>(), vec!["hello"]);
+        assert_eq!(std::fs::read_to_string(&prompt_log).unwrap_or_default(), "", "never a prompt");
     }
 
     /// The runtime starts a run of its own while the user's prompt is still in
@@ -4072,10 +3764,7 @@ mod session_tests {
             200,
             &[
                 ("FAKE_RUNTIME_SELF_RUN", "prompt"),
-                (
-                    "FAKE_RUNTIME_SELF_RUN_TEXT",
-                    "flow work that was already scheduled",
-                ),
+                ("FAKE_RUNTIME_SELF_RUN_TEXT", "flow work that was already scheduled"),
                 ("FAKE_RUNTIME_INPUT_DELAY_MS", "300"),
                 ("FAKE_RUNTIME_DELAY_MS", "40"),
                 ("FAKE_RUNTIME_STEER_LOG", &steer_log),
@@ -4101,23 +3790,9 @@ mod session_tests {
         let summary = session.summary();
         assert!(summary["failedTurn"].is_null(), "{summary}");
         let rows = conversation(&session);
-        assert_eq!(
-            rows.iter().filter(|row| *row == "user:hello").count(),
-            1,
-            "{rows:?}"
-        );
-        assert_eq!(
-            rows.last().map(String::as_str),
-            Some("assistant:hello"),
-            "{rows:?}"
-        );
-        assert_eq!(
-            std::fs::read_to_string(&steer_log)
-                .unwrap()
-                .lines()
-                .collect::<Vec<_>>(),
-            vec!["hello"]
-        );
+        assert_eq!(rows.iter().filter(|row| *row == "user:hello").count(), 1, "{rows:?}");
+        assert_eq!(rows.last().map(String::as_str), Some("assistant:hello"), "{rows:?}");
+        assert_eq!(std::fs::read_to_string(&steer_log).unwrap().lines().collect::<Vec<_>>(), vec!["hello"]);
         reader.abort();
         while let Ok((event, data)) = rx.try_recv() {
             assert_ne!(event, "error", "the refusal is not an error: {data}");
@@ -4129,30 +3804,19 @@ mod session_tests {
     #[tokio::test]
     async fn waiting_messages_come_back_paused_after_a_host_restart() {
         let mut spec = RuntimeSpec::node_script(&fixture());
-        spec.env
-            .push(("FAKE_RUNTIME_DELAY_MS".to_string(), "60".to_string()));
+        spec.env.push(("FAKE_RUNTIME_DELAY_MS".to_string(), "60".to_string()));
         let (manager, home, workspace) = manager_with_spec(spec.clone(), 200);
         let folder = workspace.path().to_str().unwrap().to_string();
         let session = manager.create(&folder, None, None).unwrap();
         wait_status(&session, Status::Idle).await;
         session.send("one", "first").unwrap();
         wait_until(|| session.saved_path().is_some() && session.status() == Status::Idle).await;
-        session
-            .send(
-                "two",
-                "a long message that is still being answered when the next one arrives",
-            )
-            .unwrap();
+        session.send("two", "a long message that is still being answered when the next one arrives").unwrap();
         wait_until(|| session.status() == Status::Running).await;
         session.send("three", "waiting").unwrap();
         session.interrupt().unwrap();
         wait_until(|| session.status() == Status::Idle).await;
-        assert_eq!(
-            queue_texts(&session),
-            vec!["waiting"],
-            "{}",
-            session.summary()
-        );
+        assert_eq!(queue_texts(&session), vec!["waiting"], "{}", session.summary());
         let path = session.saved_path().unwrap();
         manager.shutdown();
         drop(manager);
@@ -4170,35 +3834,19 @@ mod session_tests {
         let summary = session.summary();
         assert_eq!(queue_texts(&session), vec!["waiting"], "{summary}");
         assert_eq!(summary["queue"][0]["clientMessageId"], "three", "{summary}");
-        assert_eq!(
-            summary["queue"][0]["state"], "returned",
-            "nothing is sent on its own: {summary}"
-        );
+        assert_eq!(summary["queue"][0]["state"], "returned", "nothing is sent on its own: {summary}");
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert_eq!(queue_texts(&session), vec!["waiting"]);
         // Sending the same message again is the same message.
-        assert_eq!(
-            session.send("three", "waiting").unwrap()["receipt"],
-            "queued"
-        );
+        assert_eq!(session.send("three", "waiting").unwrap()["receipt"], "queued");
         session.continue_queue().unwrap();
         wait_until(|| queue_texts(&session).is_empty() && session.status() == Status::Idle).await;
         let rows = conversation(&session);
-        assert_eq!(
-            rows.iter().filter(|row| *row == "user:waiting").count(),
-            1,
-            "{rows:?}"
-        );
+        assert_eq!(rows.iter().filter(|row| *row == "user:waiting").count(), 1, "{rows:?}");
         // Nothing is waiting any more, so nothing comes back the next time.
         restarted.shutdown();
-        let again = crate::waiting_messages::WaitingMessages::new(Some(
-            home.path().join("waiting-messages.json"),
-        ));
-        assert!(again
-            .get(&crate::session::canonical_path(
-                &session.saved_path().unwrap()
-            ))
-            .is_empty());
+        let again = crate::waiting_messages::WaitingMessages::new(Some(home.path().join("waiting-messages.json")));
+        assert!(again.get(&crate::session::canonical_path(&session.saved_path().unwrap())).is_empty());
     }
 
     /// Stop works on a run the runtime started; what it did not use is back in
@@ -4211,10 +3859,7 @@ mod session_tests {
             200,
             &[
                 ("FAKE_RUNTIME_SELF_RUN", "ready"),
-                (
-                    "FAKE_RUNTIME_SELF_RUN_TEXT",
-                    "a long piece of flow work that takes a while to write out in full",
-                ),
+                ("FAKE_RUNTIME_SELF_RUN_TEXT", "a long piece of flow work that takes a while to write out in full"),
                 ("FAKE_RUNTIME_DELAY_MS", "60"),
                 ("FAKE_RUNTIME_PROMPT_LOG", &prompt_log),
             ],
@@ -4233,18 +3878,9 @@ mod session_tests {
         assert_eq!(queue_texts(&session), vec!["two"], "{summary}");
         assert_eq!(summary["queue"][0]["state"], "returned", "{summary}");
         session.continue_queue().unwrap();
-        wait_until(|| {
-            queue_texts(&session).is_empty()
-                && session.status() == Status::Idle
-                && std::fs::read_to_string(&prompt_log).is_ok_and(|text| text.lines().count() == 1)
-        })
-        .await;
+        wait_until(|| queue_texts(&session).is_empty() && session.status() == Status::Idle && std::fs::read_to_string(&prompt_log).is_ok_and(|text| text.lines().count() == 1)).await;
         let rows = conversation(&session);
-        assert_eq!(
-            rows.iter().filter(|row| *row == "user:two").count(),
-            1,
-            "{rows:?}"
-        );
+        assert_eq!(rows.iter().filter(|row| *row == "user:two").count(), 1, "{rows:?}");
     }
 
     /// Stop is the host's: it reports the run as stopping, ends it, and a run
@@ -4258,10 +3894,7 @@ mod session_tests {
             200,
             &[
                 ("FAKE_RUNTIME_SELF_RUN", "stop"),
-                (
-                    "FAKE_RUNTIME_SELF_RUN_TEXT",
-                    "flow picks its task list up again and keeps writing for a while",
-                ),
+                ("FAKE_RUNTIME_SELF_RUN_TEXT", "flow picks its task list up again and keeps writing for a while"),
                 ("FAKE_RUNTIME_DELAY_MS", "60"),
                 ("FAKE_RUNTIME_PROMPT_LOG", &prompt_log),
             ],
@@ -4270,16 +3903,8 @@ mod session_tests {
             .create(workspace.path().to_str().unwrap(), None, None)
             .unwrap();
         wait_status(&session, Status::Idle).await;
-        session
-            .send("first", "a reply that is long enough to stop part way")
-            .unwrap();
-        wait_until(|| {
-            session.summary()["activeTurn"]["phase"] == "running"
-                && !conversation(&session)
-                    .iter()
-                    .any(|row| row.starts_with("assistant:"))
-        })
-        .await;
+        session.send("first", "a reply that is long enough to stop part way").unwrap();
+        wait_until(|| session.summary()["activeTurn"]["phase"] == "running" && !conversation(&session).iter().any(|row| row.starts_with("assistant:"))).await;
         tokio::time::sleep(Duration::from_millis(150)).await;
         let stopped = session.interrupt().unwrap();
         assert_eq!(stopped["status"], "cancelling", "{stopped}");
@@ -4306,18 +3931,9 @@ mod session_tests {
         assert_eq!(info["status"], "idle", "{info}");
         assert_eq!(session.interrupt().unwrap()["status"], "idle");
         session.continue_queue().unwrap();
-        wait_until(|| {
-            queue_texts(&session).is_empty()
-                && session.status() == Status::Idle
-                && std::fs::read_to_string(&prompt_log).is_ok_and(|text| text.lines().count() == 2)
-        })
-        .await;
+        wait_until(|| queue_texts(&session).is_empty() && session.status() == Status::Idle && std::fs::read_to_string(&prompt_log).is_ok_and(|text| text.lines().count() == 2)).await;
         let rows = conversation(&session);
-        assert_eq!(
-            rows.iter().filter(|row| *row == "user:two").count(),
-            1,
-            "{rows:?}"
-        );
+        assert_eq!(rows.iter().filter(|row| *row == "user:two").count(), 1, "{rows:?}");
     }
 
     /// Stop while the prompt is still in the runtime's input handlers, where an
@@ -4335,9 +3951,7 @@ mod session_tests {
             .create(workspace.path().to_str().unwrap(), None, None)
             .unwrap();
         wait_status(&session, Status::Idle).await;
-        session
-            .send("first", "a reply that would take a good while to write out")
-            .unwrap();
+        session.send("first", "a reply that would take a good while to write out").unwrap();
         tokio::time::sleep(Duration::from_millis(50)).await;
         let stopped = session.interrupt().unwrap();
         assert_eq!(stopped["status"], "cancelling", "{stopped}");
@@ -4349,9 +3963,7 @@ mod session_tests {
         assert!(session.summary()["activeTurn"].is_null());
         let rows = conversation(&session);
         assert!(
-            !rows
-                .iter()
-                .any(|row| row == "assistant:a reply that would take a good while to write out"),
+            !rows.iter().any(|row| row == "assistant:a reply that would take a good while to write out"),
             "the run was stopped, not answered in full: {rows:?}"
         );
     }
@@ -4366,16 +3978,9 @@ mod session_tests {
             .unwrap();
         wait_status(&session, Status::Idle).await;
         session.send("first", "NOSTART one").unwrap();
-        wait_until(|| {
-            session.status() == Status::Idle && session.summary()["activeTurn"].is_null()
-        })
-        .await;
+        wait_until(|| session.status() == Status::Idle && session.summary()["activeTurn"].is_null()).await;
         session.send("second", "two").unwrap();
-        wait_until(|| {
-            session.status() == Status::Idle
-                && conversation(&session).last().map(String::as_str) == Some("assistant:two")
-        })
-        .await;
+        wait_until(|| session.status() == Status::Idle && conversation(&session).last().map(String::as_str) == Some("assistant:two")).await;
     }
 
     /// A prompt displaced by a run the runtime started, which the runtime then
@@ -4411,17 +4016,9 @@ mod session_tests {
         })
         .await;
         let summary = session.summary();
-        assert!(
-            summary["failedTurn"].is_null()
-                && summary["queue"].as_array().is_some_and(Vec::is_empty),
-            "{summary}"
-        );
+        assert!(summary["failedTurn"].is_null() && summary["queue"].as_array().is_some_and(Vec::is_empty), "{summary}");
 
-        assert_eq!(
-            std::fs::read_to_string(&steer_log).unwrap_or_default(),
-            "",
-            "never steered"
-        );
+        assert_eq!(std::fs::read_to_string(&steer_log).unwrap_or_default(), "", "never steered");
     }
 
     /// Removing a message the runtime has as a prompt it has not answered: it
@@ -4434,10 +4031,7 @@ mod session_tests {
             200,
             &[
                 ("FAKE_RUNTIME_SELF_RUN", "prompt"),
-                (
-                    "FAKE_RUNTIME_SELF_RUN_TEXT",
-                    "flow work that was already scheduled",
-                ),
+                ("FAKE_RUNTIME_SELF_RUN_TEXT", "flow work that was already scheduled"),
                 ("FAKE_RUNTIME_INPUT_DELAY_MS", "300"),
                 ("FAKE_RUNTIME_DELAY_MS", "40"),
                 ("FAKE_RUNTIME_STEER_LOG", &steer_log),
@@ -4449,19 +4043,12 @@ mod session_tests {
         wait_status(&session, Status::Idle).await;
         session.send("mine", "hello").unwrap();
         wait_until(|| session.summary()["queue"][0]["state"] == "delivering").await;
-        assert_eq!(
-            session.cancel_message("mine").unwrap()["status"],
-            "cancelling"
-        );
+        assert_eq!(session.cancel_message("mine").unwrap()["status"], "cancelling");
         wait_until(|| session.status() == Status::Idle && queue_texts(&session).is_empty()).await;
         tokio::time::sleep(Duration::from_millis(200)).await;
         let rows = conversation(&session);
         assert!(!rows.iter().any(|row| row == "user:hello"), "{rows:?}");
-        assert_eq!(
-            std::fs::read_to_string(&steer_log).unwrap_or_default(),
-            "",
-            "never steered"
-        );
+        assert_eq!(std::fs::read_to_string(&steer_log).unwrap_or_default(), "", "never steered");
         assert!(session.summary()["activeTurn"].is_null());
     }
 
@@ -4482,44 +4069,24 @@ mod session_tests {
             .unwrap();
         wait_status(&session, Status::Idle).await;
         session.send("first", "one").unwrap();
-        wait_until(|| {
-            session.history(50, None)["messages"]
-                .as_array()
-                .is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))
-        })
-        .await;
+        wait_until(|| session.history(50, None)["messages"].as_array().is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))).await;
         session.send("second", "two").unwrap();
         session.send("third", "three").unwrap();
         tokio::time::sleep(Duration::from_millis(200)).await;
-        assert_eq!(
-            session.cancel_message("second").unwrap()["status"],
-            "cancelled"
-        );
+        assert_eq!(session.cancel_message("second").unwrap()["status"], "cancelled");
         assert_eq!(queue_texts(&session), vec!["three"]);
         tokio::time::sleep(Duration::from_millis(200)).await;
         session.interrupt().unwrap();
         wait_until(|| session.status() == Status::Idle).await;
         tokio::time::sleep(Duration::from_millis(200)).await;
         session.continue_queue().unwrap();
-        wait_until(|| {
-            queue_texts(&session).is_empty()
-                && std::fs::read_to_string(&prompt_log).is_ok_and(|text| text.lines().count() == 2)
-        })
-        .await;
+        wait_until(|| queue_texts(&session).is_empty() && std::fs::read_to_string(&prompt_log).is_ok_and(|text| text.lines().count() == 2)).await;
         tokio::time::sleep(Duration::from_millis(300)).await;
         let rows = conversation(&session);
         assert!(!rows.contains(&"user:two".to_string()), "{rows:?}");
-        assert_eq!(
-            rows.iter().filter(|row| *row == "user:three").count(),
-            1,
-            "{rows:?}"
-        );
+        assert_eq!(rows.iter().filter(|row| *row == "user:three").count(), 1, "{rows:?}");
         let sent = std::fs::read_to_string(&prompt_log).unwrap();
-        assert_eq!(
-            sent.lines().collect::<Vec<_>>(),
-            vec!["one", "three"],
-            "{sent}"
-        );
+        assert_eq!(sent.lines().collect::<Vec<_>>(), vec!["one", "three"], "{sent}");
     }
 
     #[tokio::test]
@@ -4540,24 +4107,12 @@ mod session_tests {
         wait_status(&session, Status::Idle).await;
         let mut rx = session.subscribe();
         session.send("first", "one").unwrap();
-        wait_until(|| {
-            session.history(50, None)["messages"]
-                .as_array()
-                .is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))
-        })
-        .await;
+        wait_until(|| session.history(50, None)["messages"].as_array().is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))).await;
         session.send("second", "/ext run").unwrap();
-        wait_until(|| {
-            std::fs::read_to_string(&prompt_log).is_ok_and(|text| text.lines().count() == 2)
-        })
-        .await;
+        wait_until(|| std::fs::read_to_string(&prompt_log).is_ok_and(|text| text.lines().count() == 2)).await;
         wait_until(|| session.status() == Status::Idle && queue_texts(&session).is_empty()).await;
         let sent = std::fs::read_to_string(&prompt_log).unwrap();
-        assert_eq!(
-            sent.lines().collect::<Vec<_>>(),
-            vec!["one", "/ext run"],
-            "{sent}"
-        );
+        assert_eq!(sent.lines().collect::<Vec<_>>(), vec!["one", "/ext run"], "{sent}");
         // The refusal is the host's to handle; nobody sees a runtime error for it.
         while let Ok(event) = rx.try_recv() {
             assert_ne!(event.event, "error", "{:?}", event.data);
@@ -4581,68 +4136,39 @@ mod session_tests {
             .unwrap();
         wait_status(&session, Status::Idle).await;
         session.send("first", "one").unwrap();
-        wait_until(|| {
-            session.history(50, None)["messages"]
-                .as_array()
-                .is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))
-        })
-        .await;
+        wait_until(|| session.history(50, None)["messages"].as_array().is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))).await;
         session.send("second", "HOLD me").unwrap();
         // Taken by the extension, not delivered: still waiting, shown as held, not in history.
         wait_until(|| session.summary()["queue"][0]["state"] == "held").await;
-        assert!(
-            session.cancel_message("second").is_err(),
-            "a held message cannot be removed here"
-        );
+        assert!(session.cancel_message("second").is_err(), "a held message cannot be removed here");
         let users = |session: &crate::session::Session| -> Vec<String> {
-            conversation(session)
-                .into_iter()
-                .filter_map(|row| row.strip_prefix("user:").map(str::to_string))
-                .collect()
+            conversation(session).into_iter().filter_map(|row| row.strip_prefix("user:").map(str::to_string)).collect()
         };
         assert_eq!(users(&session), vec!["one"]);
         // Released after the run ended: the host runs it as the next turn, once.
-        wait_until(|| {
-            std::fs::read_to_string(&prompt_log).is_ok_and(|text| text.lines().count() == 2)
-        })
-        .await;
+        wait_until(|| std::fs::read_to_string(&prompt_log).is_ok_and(|text| text.lines().count() == 2)).await;
         wait_until(|| session.status() == Status::Idle && queue_texts(&session).is_empty()).await;
         let sent = std::fs::read_to_string(&prompt_log).unwrap();
-        assert_eq!(
-            sent.lines().collect::<Vec<_>>(),
-            vec!["one", "HOLD me"],
-            "{sent}"
-        );
+        assert_eq!(sent.lines().collect::<Vec<_>>(), vec!["one", "HOLD me"], "{sent}");
         assert_eq!(users(&session), vec!["one", "HOLD me"]);
     }
 
     #[tokio::test]
     async fn a_steered_message_keeps_its_images() {
-        let (manager, _home, workspace) = manager_with_env(
-            200,
-            &[("FAKE_RUNTIME_STEPS", "3"), ("FAKE_RUNTIME_DELAY_MS", "60")],
-        );
+        let (manager, _home, workspace) =
+            manager_with_env(200, &[("FAKE_RUNTIME_STEPS", "3"), ("FAKE_RUNTIME_DELAY_MS", "60")]);
         let session = manager
             .create(workspace.path().to_str().unwrap(), None, None)
             .unwrap();
         wait_status(&session, Status::Idle).await;
         session.send("first", "one").unwrap();
-        wait_until(|| {
-            session.history(50, None)["messages"]
-                .as_array()
-                .is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))
-        })
-        .await;
+        wait_until(|| session.history(50, None)["messages"].as_array().is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))).await;
         session
             .send_with_client(
                 "second",
                 "look",
                 None,
-                &[Attachment {
-                    name: "pixel.png".into(),
-                    mime_type: "image/png".into(),
-                    data: "AAEC".into(),
-                }],
+                &[Attachment { name: "pixel.png".into(), mime_type: "image/png".into(), data: "AAEC".into() }],
             )
             .unwrap();
         assert_eq!(session.summary()["queue"][0]["images"], 1);
@@ -4656,10 +4182,7 @@ mod session_tests {
             .cloned()
             .unwrap();
         assert_eq!(user["attachments"][0]["mimeType"], "image/png", "{user}");
-        let messages = session
-            .request(json!({ "type": "get_messages" }), Duration::from_secs(2))
-            .await
-            .unwrap();
+        let messages = session.request(json!({ "type": "get_messages" }), Duration::from_secs(2)).await.unwrap();
         let delivered = messages.get("data").unwrap_or(&messages)["messages"]
             .as_array()
             .unwrap()
@@ -4667,10 +4190,7 @@ mod session_tests {
             .find(|message| message["role"] == "user" && message["content"][0]["text"] == "look")
             .cloned()
             .unwrap();
-        assert_eq!(
-            delivered["content"][1]["mimeType"], "image/png",
-            "{delivered}"
-        );
+        assert_eq!(delivered["content"][1]["mimeType"], "image/png", "{delivered}");
     }
 
     #[tokio::test]
@@ -4696,12 +4216,7 @@ mod session_tests {
         // Neither is left without a state: each is a waiting message the
         // extension holds (the runtime gives no reason, so none is shown).
         let summary = session.summary();
-        let states: Vec<&str> = summary["queue"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .filter_map(|item| item["state"].as_str())
-            .collect();
+        let states: Vec<&str> = summary["queue"].as_array().unwrap().iter().filter_map(|item| item["state"].as_str()).collect();
         assert_eq!(states, ["held", "held"], "{summary}");
     }
 
@@ -4721,15 +4236,7 @@ mod session_tests {
 
     /// A saved conversation opened while its runtime is not up: a message sent
     /// now waits for the runtime to report the session's model.
-    async fn failing_session(
-        env: &[(&str, &str)],
-    ) -> (
-        Arc<crate::session::Session>,
-        Arc<SessionManager>,
-        tempfile::TempDir,
-        tempfile::TempDir,
-        String,
-    ) {
+    async fn failing_session(env: &[(&str, &str)]) -> (Arc<crate::session::Session>, Arc<SessionManager>, tempfile::TempDir, tempfile::TempDir, String) {
         let (manager, home, workspace) = manager_with_env(50, env);
         let header = json!({ "type": "session", "version": 3, "id": "fails", "timestamp": "2026-01-01T00:00:00Z", "cwd": workspace.path().to_string_lossy() });
         let file = workspace.path().join("fails.jsonl");
@@ -4747,23 +4254,13 @@ mod session_tests {
     fn assert_failed_and_settled(session: &crate::session::Session, code: &str) {
         let summary = session.summary();
         assert_eq!(summary["status"], "error", "{summary}");
-        assert!(
-            summary["activeTurn"].is_null(),
-            "a failed session keeps no turn waiting: {summary}"
-        );
-        assert_eq!(
-            session.runtime_pid(),
-            None,
-            "a failed session keeps no runtime"
-        );
+        assert!(summary["activeTurn"].is_null(), "a failed session keeps no turn waiting: {summary}");
+        assert_eq!(session.runtime_pid(), None, "a failed session keeps no runtime");
         // The one session-level error is the snapshot's `failure`, never also an event.
         assert_eq!(summary["failure"]["code"], code, "{summary}");
         assert_eq!(summary["failure"]["recovery"], "restart", "{summary}");
         let (events, _) = session.events_after(1);
-        assert!(
-            events.iter().all(|event| event.event != "error"),
-            "a failure is not reported twice"
-        );
+        assert!(events.iter().all(|event| event.event != "error"), "a failure is not reported twice");
         // Stop has nothing left to wait for (it used to answer "cancelling" or
         // leave "Stopping…" up forever).
         let stop = session.cancel_message("waiting").unwrap();
@@ -4775,10 +4272,7 @@ mod session_tests {
         let starts = tempfile::NamedTempFile::new().unwrap();
         let starts_path = starts.path().to_string_lossy().into_owned();
         let (session, manager, _home, _workspace, path) = failing_session(&[
-            (
-                "FAKE_RUNTIME_SWITCH_ERROR",
-                "Flow session metadata is missing or inconsistent.",
-            ),
+            ("FAKE_RUNTIME_SWITCH_ERROR", "Flow session metadata is missing or inconsistent."),
             ("FAKE_RUNTIME_START_LOG", &starts_path),
         ])
         .await;
@@ -4786,20 +4280,11 @@ mod session_tests {
         assert_failed_and_settled(&session, "session-attach-failed");
         // The runtime's own words, unwrapped: the client localizes from the code.
         let summary = session.summary();
-        assert_eq!(
-            summary["failure"]["text"], "Flow session metadata is missing or inconsistent.",
-            "{summary}"
-        );
+        assert_eq!(summary["failure"]["text"], "Flow session metadata is missing or inconsistent.", "{summary}");
         // The refusal is about the file, not the runtime: no restart may follow.
         tokio::time::sleep(Duration::from_millis(600)).await;
-        let started = std::fs::read_to_string(starts.path())
-            .unwrap()
-            .lines()
-            .count();
-        assert_eq!(
-            started, 1,
-            "a refused session is not retried on new runtimes"
-        );
+        let started = std::fs::read_to_string(starts.path()).unwrap().lines().count();
+        assert_eq!(started, 1, "a refused session is not retried on new runtimes");
         assert_eq!(session.status(), Status::Error);
         // Opening it again is a new attempt with a new session.
         let again = manager
@@ -4814,8 +4299,7 @@ mod session_tests {
     /// keeps it, with its Retry, instead of showing it as if nothing happened.
     #[tokio::test]
     async fn a_restarted_conversation_keeps_the_message_that_got_no_reply() {
-        let (manager, _home, workspace) =
-            manager_with_env(50, &[("FAKE_RUNTIME_CRASH_ON_PROMPT", "1")]);
+        let (manager, _home, workspace) = manager_with_env(50, &[("FAKE_RUNTIME_CRASH_ON_PROMPT", "1")]);
         let header = json!({ "type": "session", "version": 3, "id": "crashes", "timestamp": "2026-01-01T00:00:00Z", "cwd": workspace.path().to_string_lossy() });
         let file = workspace.path().join("crashes.jsonl");
         std::fs::write(&file, format!("{header}\n")).unwrap();
@@ -4850,26 +4334,17 @@ mod session_tests {
         let starts_path = starts.path().to_string_lossy().into_owned();
         let (manager, _home, workspace) = manager_with_env(
             50,
-            &[
-                ("FAKE_RUNTIME_START_LOG", &starts_path),
-                ("FAKE_RUNTIME_LOG_VAR", "JOUZU_TEST_SAVED"),
-            ],
+            &[("FAKE_RUNTIME_START_LOG", &starts_path), ("FAKE_RUNTIME_LOG_VAR", "JOUZU_TEST_SAVED")],
         );
         let save = |value: &str, enabled: bool| {
             crate::environment::save(
                 manager.runtime_home(),
-                &[crate::environment::Entry {
-                    name: "JOUZU_TEST_SAVED".into(),
-                    value: value.into(),
-                    enabled,
-                }],
+                &[crate::environment::Entry { name: "JOUZU_TEST_SAVED".into(), value: value.into(), enabled }],
             )
             .unwrap();
         };
         save("before", true);
-        let session = manager
-            .create(workspace.path().to_str().unwrap(), None, None)
-            .unwrap();
+        let session = manager.create(workspace.path().to_str().unwrap(), None, None).unwrap();
         let _stream = manager.connect_client("window");
         manager.hold("window", &session.id);
         wait_status(&session, Status::Idle).await;
@@ -4880,75 +4355,34 @@ mod session_tests {
         manager.reload_configuration();
         tokio::time::sleep(Duration::from_millis(800)).await;
         wait_status(&session, Status::Idle).await;
-        assert_eq!(
-            session.runtime_pid(),
-            Some(first),
-            "a reload without an environment change keeps the runtime"
-        );
+        assert_eq!(session.runtime_pid(), Some(first), "a reload without an environment change keeps the runtime");
 
         save("after", true);
         manager.reload_configuration();
-        wait_until(|| {
-            session.status() == Status::Idle
-                && session.runtime_pid().is_some_and(|pid| pid != first)
-        })
-        .await;
-        let lines: Vec<String> = std::fs::read_to_string(starts.path())
-            .unwrap()
-            .lines()
-            .map(str::to_string)
-            .collect();
-        assert!(
-            lines.first().is_some_and(|line| line.ends_with(" before")),
-            "{lines:?}"
-        );
-        assert!(
-            lines.last().is_some_and(|line| line.ends_with(" after")),
-            "{lines:?}"
-        );
-        assert_eq!(
-            session.summary()["sessionFile"],
-            file,
-            "the same conversation continues"
-        );
-        assert!(
-            session.summary()["failure"].is_null(),
-            "{}",
-            session.summary()
-        );
+        wait_until(|| session.status() == Status::Idle && session.runtime_pid().is_some_and(|pid| pid != first)).await;
+        let lines: Vec<String> = std::fs::read_to_string(starts.path()).unwrap().lines().map(str::to_string).collect();
+        assert!(lines.first().is_some_and(|line| line.ends_with(" before")), "{lines:?}");
+        assert!(lines.last().is_some_and(|line| line.ends_with(" after")), "{lines:?}");
+        assert_eq!(session.summary()["sessionFile"], file, "the same conversation continues");
+        assert!(session.summary()["failure"].is_null(), "{}", session.summary());
 
         // Turned off: the next runtime no longer receives it.
         let second = session.runtime_pid().unwrap();
         save("after", false);
         manager.reload_configuration();
-        wait_until(|| {
-            session.status() == Status::Idle
-                && session.runtime_pid().is_some_and(|pid| pid != second)
-        })
-        .await;
-        let last = std::fs::read_to_string(starts.path())
-            .unwrap()
-            .lines()
-            .last()
-            .unwrap()
-            .to_string();
+        wait_until(|| session.status() == Status::Idle && session.runtime_pid().is_some_and(|pid| pid != second)).await;
+        let last = std::fs::read_to_string(starts.path()).unwrap().lines().last().unwrap().to_string();
         assert!(!last.contains("after"), "{last}");
         // A message still gets its answer.
         session.send("after-restart", "hello").unwrap();
-        wait_until(|| {
-            session.status() == Status::Idle && session.summary()["activeTurn"].is_null()
-        })
-        .await;
+        wait_until(|| session.status() == Status::Idle && session.summary()["activeTurn"].is_null()).await;
         manager.stop_all();
     }
 
     #[tokio::test]
     async fn a_runtime_that_keeps_dying_while_starting_fails_the_session() {
-        let (session, manager, _home, _workspace, _path) = failing_session(&[
-            ("FAKE_RUNTIME_IGNORE_STDIN", "1"),
-            ("FAKE_RUNTIME_EXIT_ON_START_MS", "5"),
-        ])
-        .await;
+        let (session, manager, _home, _workspace, _path) =
+            failing_session(&[("FAKE_RUNTIME_IGNORE_STDIN", "1"), ("FAKE_RUNTIME_EXIT_ON_START_MS", "5")]).await;
         for _ in 0..200 {
             if session.status() == Status::Error {
                 break;
@@ -5031,7 +4465,13 @@ mod session_tests {
         assert_eq!(list.0, StatusCode::OK, "{}", list.2);
         assert!(started.elapsed() < Duration::from_millis(250));
 
-        wait_until(|| matches!(session.status(), Status::Recovering | Status::Error)).await;
+        wait_until(|| {
+            matches!(
+                session.status(),
+                Status::Recovering | Status::Error
+            )
+        })
+        .await;
     }
 
     #[tokio::test]
@@ -5177,12 +4617,15 @@ mod session_tests {
 
         let send = call(
             app,
-            request(Method::POST, &format!("/v1/sessions/{session_id}/messages"))
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    json!({ "clientMessageId": "pending-1", "text": "hello" }).to_string(),
-                ))
-                .unwrap(),
+            request(
+                Method::POST,
+                &format!("/v1/sessions/{session_id}/messages"),
+            )
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                json!({ "clientMessageId": "pending-1", "text": "hello" }).to_string(),
+            ))
+            .unwrap(),
         )
         .await;
         assert_eq!(send.0, StatusCode::ACCEPTED, "{}", send.2);
@@ -5201,12 +4644,7 @@ mod session_tests {
         )
         .unwrap();
         let listed = manager.persisted(None, true);
-        assert!(
-            listed.iter().any(|entry| entry["sessionPath"]
-                .as_str()
-                .is_some_and(|path| path.ends_with("cut.jsonl"))),
-            "{listed:?}"
-        );
+        assert!(listed.iter().any(|entry| entry["sessionPath"].as_str().is_some_and(|path| path.ends_with("cut.jsonl"))), "{listed:?}");
     }
 
     /// A saved session whose folder was deleted (#174) stays in its own folder:
@@ -5221,20 +4659,12 @@ mod session_tests {
         let directory = manager.runtime_home().join("state").join("sessions");
         std::fs::create_dir_all(&directory).unwrap();
         let header = json!({ "type": "session", "version": 3, "id": "gone", "timestamp": "2026-01-01T00:00:00Z", "cwd": folder.to_string_lossy() });
-        let user =
-            json!({ "type": "message", "message": { "role": "user", "content": "remember this" } });
+        let user = json!({ "type": "message", "message": { "role": "user", "content": "remember this" } });
         let file = directory.join("gone.jsonl");
         std::fs::write(&file, format!("{header}\n{user}\n")).unwrap();
         let app = app(manager.clone());
         let listed: Value = serde_json::from_str(
-            &call(
-                app.clone(),
-                request(Method::GET, "/v1/sessions/persisted")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .2,
+            &call(app.clone(), request(Method::GET, "/v1/sessions/persisted").body(Body::empty()).unwrap()).await.2,
         )
         .unwrap();
         assert_eq!(listed["sessions"][0]["folderMissing"], false, "{listed}");
@@ -5242,23 +4672,12 @@ mod session_tests {
         std::fs::remove_dir_all(&folder).unwrap();
         // Read from the cached index: the folder is checked when listed.
         let listed: Value = serde_json::from_str(
-            &call(
-                app.clone(),
-                request(Method::GET, "/v1/sessions/persisted")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .2,
+            &call(app.clone(), request(Method::GET, "/v1/sessions/persisted").body(Body::empty()).unwrap()).await.2,
         )
         .unwrap();
         let entry = &listed["sessions"][0];
         assert_eq!(entry["folderMissing"], true, "{listed}");
-        assert_eq!(
-            entry["workspacePath"],
-            json!(crate::session::canonical_path(&folder.to_string_lossy())),
-            "{listed}"
-        );
+        assert_eq!(entry["workspacePath"], json!(crate::session::canonical_path(&folder.to_string_lossy())), "{listed}");
 
         let opened = call(
             app.clone(),
@@ -5274,41 +4693,22 @@ mod session_tests {
         assert!(opened.2.contains("session-folder-missing"), "{}", opened.2);
         // Nothing was started for it, in any folder.
         let live: Value = serde_json::from_str(
-            &call(
-                app.clone(),
-                request(Method::GET, "/v1/sessions")
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .2,
+            &call(app.clone(), request(Method::GET, "/v1/sessions").body(Body::empty()).unwrap()).await.2,
         )
         .unwrap();
         assert_eq!(live["sessions"].as_array().map(Vec::len), Some(0), "{live}");
         // Its history is still there to read.
-        let query = format!(
-            "/v1/sessions/history?sessionPath={}",
-            urlencoding_path(&file)
-        );
-        let history = call(
-            app,
-            request(Method::GET, &query).body(Body::empty()).unwrap(),
-        )
-        .await;
+        let query = format!("/v1/sessions/history?sessionPath={}", urlencoding_path(&file));
+        let history = call(app, request(Method::GET, &query).body(Body::empty()).unwrap()).await;
         assert!(history.2.contains("remember this"), "{}", history.2);
         manager.stop_all();
     }
 
     fn urlencoding_path(path: &std::path::Path) -> String {
-        path.to_string_lossy()
-            .bytes()
-            .map(|byte| match byte {
-                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
-                    (byte as char).to_string()
-                }
-                other => format!("%{other:02X}"),
-            })
-            .collect()
+        path.to_string_lossy().bytes().map(|byte| match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (byte as char).to_string(),
+            other => format!("%{other:02X}"),
+        }).collect()
     }
 
     #[tokio::test]
@@ -5408,20 +4808,14 @@ mod session_tests {
     async fn attribution_is_off_until_saved_on() {
         let (manager, home, _workspace) = manager(50);
         let app = app(manager);
-        let get = || {
-            request(Method::GET, "/v1/attribution")
-                .body(Body::empty())
-                .unwrap()
-        };
+        let get = || request(Method::GET, "/v1/attribution").body(Body::empty()).unwrap();
         let put = |body: Value| {
             request(Method::PUT, "/v1/attribution")
                 .header(header::CONTENT_TYPE, "application/json")
                 .body(Body::from(body.to_string()))
                 .unwrap()
         };
-        let both = |enabled: bool, author: bool| {
-            json!({ "enabled": enabled, "author": author }).to_string()
-        };
+        let both = |enabled: bool, author: bool| json!({ "enabled": enabled, "author": author }).to_string();
         let fresh = call(app.clone(), get()).await;
         assert_eq!(fresh.2, both(false, false));
         let refused = call(app.clone(), put(json!({ "enabled": "yes" }))).await;
@@ -5432,36 +4826,16 @@ mod session_tests {
         assert_eq!(on.0, StatusCode::OK, "{}", on.2);
         let file = || -> Value {
             serde_json::from_str(
-                &std::fs::read_to_string(
-                    home.path()
-                        .join("data")
-                        .join("agent")
-                        .join("attribution.json"),
-                )
-                .unwrap(),
+                &std::fs::read_to_string(home.path().join("data").join("agent").join("attribution.json")).unwrap(),
             )
             .unwrap()
         };
         assert_eq!(file(), json!({ "enabled": true, "author": false }));
         // "Commit as Jouzu Desktop" is saved on its own and survives marking going off and on.
-        assert_eq!(
-            call(app.clone(), put(json!({ "author": true }))).await.2,
-            both(true, true)
-        );
-        assert_eq!(
-            call(app.clone(), put(json!({ "enabled": false }))).await.2,
-            both(false, true)
-        );
+        assert_eq!(call(app.clone(), put(json!({ "author": true }))).await.2, both(true, true));
+        assert_eq!(call(app.clone(), put(json!({ "enabled": false }))).await.2, both(false, true));
         assert_eq!(file(), json!({ "enabled": false, "author": true }));
-        assert_eq!(
-            call(
-                app.clone(),
-                put(json!({ "enabled": true, "author": false }))
-            )
-            .await
-            .2,
-            both(true, false)
-        );
+        assert_eq!(call(app.clone(), put(json!({ "enabled": true, "author": false }))).await.2, both(true, false));
         assert_eq!(call(app, get()).await.2, both(true, false));
     }
 
@@ -5472,19 +4846,11 @@ mod session_tests {
     async fn a_configuration_change_is_published_with_its_answers() {
         let prompts = tempfile::NamedTempFile::new().unwrap();
         let log = prompts.path().to_string_lossy().into_owned();
-        let (manager, _home, _workspace) = manager_with_env(
-            50,
-            &[
-                ("FAKE_IMAGE_USABLE", "1"),
-                ("FAKE_RUNTIME_PROMPT_LOG", log.as_str()),
-            ],
-        );
+        let (manager, _home, _workspace) =
+            manager_with_env(50, &[("FAKE_IMAGE_USABLE", "1"), ("FAKE_RUNTIME_PROMPT_LOG", log.as_str())]);
         let hub = events::EventHub::new();
         let home = std::env::temp_dir();
-        let control = Arc::new(
-            control::ControlManager::new(&home, &home, None, &home.join("data"), Some(hub.clone()))
-                .expect("control manager"),
-        );
+        let control = Arc::new(control::ControlManager::new(&home, &home, None, &home.join("data"), Some(hub.clone())).expect("control manager"));
         connect_app_view(&control, &manager);
         let pool = manager.enable_warm_runtime().expect("warm pool");
         let ready = || {
@@ -5495,10 +4861,7 @@ mod session_tests {
         let first = control.view();
         assert_eq!(first["configGeneration"], 0, "{first}");
         assert_eq!(first["models"]["generation"], 0, "{first}");
-        assert!(
-            !first["models"]["list"].as_array().unwrap().is_empty(),
-            "{first}"
-        );
+        assert!(!first["models"]["list"].as_array().unwrap().is_empty(), "{first}");
         assert_eq!(first["tools"]["report"]["usable"], true, "{first}");
 
         // A sign-in, a sign-out or a saved key: the host's on_change.
@@ -5512,40 +4875,19 @@ mod session_tests {
         wait_until(ready).await;
         let after = control.view();
         assert_eq!(after["models"]["generation"], 1, "{after}");
-        assert_ne!(
-            after["tools"]["report"]["generation"], first["tools"]["report"]["generation"],
-            "{after}"
-        );
+        assert_ne!(after["tools"]["report"]["generation"], first["tools"]["report"]["generation"], "{after}");
         // Every state reached a client as an app.updated, ending in the ready one.
         let mut published = Vec::new();
         while let Ok(event) = events.try_recv() {
             if event.event == "app.updated" {
-                published.push((
-                    event.data["models"]["state"].clone(),
-                    event.data["tools"]["state"].clone(),
-                ));
+                published.push((event.data["models"]["state"].clone(), event.data["tools"]["state"].clone()));
             }
         }
-        assert_eq!(
-            published.first(),
-            Some(&(json!("updating"), json!("checking"))),
-            "{published:?}"
-        );
-        assert_eq!(
-            published.last(),
-            Some(&(json!("ready"), json!("ready"))),
-            "{published:?}"
-        );
+        assert_eq!(published.first(), Some(&(json!("updating"), json!("checking"))), "{published:?}");
+        assert_eq!(published.last(), Some(&(json!("ready"), json!("ready"))), "{published:?}");
         // One runtime per generation was asked for the report.
         let asked = std::fs::read_to_string(prompts.path()).unwrap();
-        assert_eq!(
-            asked
-                .lines()
-                .filter(|line| line.starts_with("/jouzu-image-refresh"))
-                .count(),
-            2,
-            "{asked}"
-        );
+        assert_eq!(asked.lines().filter(|line| line.starts_with("/jouzu-image-refresh")).count(), 2, "{asked}");
         pool.stop();
         manager.stop_all();
     }
@@ -5559,16 +4901,13 @@ mod session_tests {
             app,
             request(Method::PATCH, "/v1/tools")
                 .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    json!({ "image": { "enabled": false } }).to_string(),
-                ))
+                .body(Body::from(json!({ "image": { "enabled": false } }).to_string()))
                 .unwrap(),
         )
         .await;
         assert_eq!(off.0, StatusCode::OK, "{}", off.2);
         let file: Value = serde_json::from_str(
-            &std::fs::read_to_string(home.path().join("data").join("agent").join("tools.json"))
-                .unwrap(),
+            &std::fs::read_to_string(home.path().join("data").join("agent").join("tools.json")).unwrap(),
         )
         .unwrap();
         assert_eq!(file, json!({ "image": { "enabled": false } }));
@@ -5581,14 +4920,12 @@ mod session_tests {
         std::fs::create_dir_all(&agent).unwrap();
         std::fs::write(
             agent.join("tools.json"),
-            json!({ "reviewTools": ["generate_image"], "image": { "provider": "shisa" } })
-                .to_string(),
+            json!({ "reviewTools": ["generate_image"], "image": { "provider": "shisa" } }).to_string(),
         )
         .unwrap();
         std::fs::write(
             agent.join("mcp.json"),
-            json!({ "mcpServers": { "local": { "command": "node", "exposure": "eager" } } })
-                .to_string(),
+            json!({ "mcpServers": { "local": { "command": "node", "exposure": "eager" } } }).to_string(),
         )
         .unwrap();
         let app = app(manager);
@@ -5615,46 +4952,32 @@ mod session_tests {
         )
         .await;
         assert_eq!(saved.0, StatusCode::OK, "{}", saved.2);
-        let image =
-            |body: &str| serde_json::from_str::<Value>(body).unwrap()["settings"]["image"].clone();
+        let image = |body: &str| serde_json::from_str::<Value>(body).unwrap()["settings"]["image"].clone();
         assert_eq!(image(&saved.2)["size"], "2K");
 
         // Changing only the size leaves the provider and model as they were.
         let sized = call(app.clone(), patch(json!({ "image": { "size": "4K" } }))).await;
         assert_eq!(sized.0, StatusCode::OK, "{}", sized.2);
-        assert_eq!(
-            image(&sized.2),
-            json!({ "enabled": true, "provider": "shisa", "model": "gemini-3-pro-image", "size": "4K", "maxImages": 2 })
-        );
-        let file: Value =
-            serde_json::from_str(&std::fs::read_to_string(agent.join("tools.json")).unwrap())
-                .unwrap();
+        assert_eq!(image(&sized.2), json!({ "enabled": true, "provider": "shisa", "model": "gemini-3-pro-image", "size": "4K", "maxImages": 2 }));
+        let file: Value = serde_json::from_str(&std::fs::read_to_string(agent.join("tools.json")).unwrap()).unwrap();
         assert_eq!(file["reviewTools"], json!(["generate_image"]));
 
         // An empty provider means "not chosen" and is saved.
-        let empty = call(
-            app.clone(),
-            patch(json!({ "image": { "provider": "", "model": "" } })),
-        )
-        .await;
+        let empty = call(app.clone(), patch(json!({ "image": { "provider": "", "model": "" } }))).await;
         assert_eq!(empty.0, StatusCode::OK, "{}", empty.2);
         assert_eq!(image(&empty.2)["provider"], "");
 
         // Types and ranges are checked; nothing else is.
-        for refused in [
-            json!({ "enabled": "no" }),
-            json!({ "maxImages": 11 }),
-            json!({ "size": "9K" }),
-            json!({ "model": "bad model!" }),
-            json!({ "colour": "red" }),
-        ] {
+        for refused in [json!({ "enabled": "no" }), json!({ "maxImages": 11 }), json!({ "size": "9K" }), json!({ "model": "bad model!" }), json!({ "colour": "red" })] {
             let answer = call(app.clone(), patch(json!({ "image": refused }))).await;
             assert_eq!(answer.0, StatusCode::BAD_REQUEST, "{refused}: {}", answer.2);
         }
 
         let mcp = call(
             app,
-            request(Method::GET, "/v1/mcp").body(Body::empty()).unwrap(),
+            request(Method::GET, "/v1/mcp")
+                .body(Body::empty())
+                .unwrap(),
         )
         .await;
         assert_eq!(mcp.0, StatusCode::OK, "{}", mcp.2);
@@ -5736,10 +5059,8 @@ mod session_tests {
 
     #[tokio::test]
     async fn a_run_of_several_steps_keeps_each_step_as_its_own_reply() {
-        let (manager, home, workspace) = manager_with_env(
-            50,
-            &[("FAKE_RUNTIME_STEPS", "3"), ("FAKE_RUNTIME_DELAY_MS", "25")],
-        );
+        let (manager, home, workspace) =
+            manager_with_env(50, &[("FAKE_RUNTIME_STEPS", "3"), ("FAKE_RUNTIME_DELAY_MS", "25")]);
         let session = manager
             .create(workspace.path().to_str().unwrap(), None, None)
             .unwrap();
@@ -5758,9 +5079,7 @@ mod session_tests {
                 .unwrap();
             match event.0.as_str() {
                 "message.start" => starts.push(event.1["step"].clone()),
-                "message.done" => {
-                    done.push((event.1["step"].clone(), event.1["stopReason"].clone()))
-                }
+                "message.done" => done.push((event.1["step"].clone(), event.1["stopReason"].clone())),
                 "turn.end" => break,
                 _ => {}
             }
@@ -5770,25 +5089,16 @@ mod session_tests {
         assert_eq!(starts, vec![json!(1), json!(2), json!(3)]);
         assert_eq!(
             done,
-            vec![
-                (json!(1), json!("toolUse")),
-                (json!(2), json!("toolUse")),
-                (json!(3), json!("stop"))
-            ]
+            vec![(json!(1), json!("toolUse")), (json!(2), json!("toolUse")), (json!(3), json!("stop"))]
         );
         // The summary says which step runs and what it is doing.
-        let names = states
-            .iter()
-            .map(|step| step["state"].as_str().unwrap_or(""))
-            .collect::<Vec<_>>();
+        let names = states.iter().map(|step| step["state"].as_str().unwrap_or("")).collect::<Vec<_>>();
         for state in ["waiting_model", "thinking", "writing", "tools"] {
             assert!(names.contains(&state), "{state} missing from {states:?}");
         }
         assert!(states.iter().any(|step| step["n"] == 3), "{states:?}");
         assert!(
-            states.iter().any(|step| step["tools"]
-                .as_array()
-                .is_some_and(|tools| tools.iter().any(|tool| tool["name"] == "bash"))),
+            states.iter().any(|step| step["tools"].as_array().is_some_and(|tools| tools.iter().any(|tool| tool["name"] == "bash"))),
             "{states:?}"
         );
         // History: one reply per step, in order, reasoning kept, results on their calls.
@@ -5806,34 +5116,17 @@ mod session_tests {
             let n = index + 1;
             assert_eq!(reply["step"], json!(n), "{reply}");
             let blocks = reply["blocks"].as_array().unwrap();
-            assert!(
-                blocks
-                    .iter()
-                    .any(|block| block["type"] == "thinking"
-                        && block["text"] == format!("think {n}")),
-                "{reply}"
-            );
+            assert!(blocks.iter().any(|block| block["type"] == "thinking" && block["text"] == format!("think {n}")), "{reply}");
             if n < 3 {
                 let call = format!("call-{n}");
-                assert!(
-                    blocks
-                        .iter()
-                        .any(|block| block["type"] == "toolCall" && block["toolCallId"] == call),
-                    "{reply}"
-                );
-                assert!(
-                    blocks.iter().any(|block| block["type"] == "toolResult"
-                        && block["toolCallId"] == call
-                        && block["ok"] == true),
-                    "{reply}"
-                );
+                assert!(blocks.iter().any(|block| block["type"] == "toolCall" && block["toolCallId"] == call), "{reply}");
+                assert!(blocks.iter().any(|block| block["type"] == "toolResult" && block["toolCallId"] == call && block["ok"] == true), "{reply}");
             }
             assert_eq!(reply["usage"]["output"], json!(n), "{reply}");
         }
         // Each step's wait for the model is timed.
         tokio::time::sleep(Duration::from_millis(100)).await;
-        let log =
-            std::fs::read_to_string(home.path().join("logs").join("host.log")).unwrap_or_default();
+        let log = std::fs::read_to_string(home.path().join("logs").join("host.log")).unwrap_or_default();
         assert_eq!(log.matches("\"step.start\"").count(), 3, "{log}");
         assert_eq!(log.matches("\"step.first_output\"").count(), 3, "{log}");
         assert_eq!(log.matches("\"tool.end\"").count(), 2, "{log}");
@@ -5843,11 +5136,7 @@ mod session_tests {
     async fn a_provider_retry_shows_while_it_waits() {
         let (manager, _home, workspace) = manager_with_env(
             50,
-            &[
-                ("FAKE_RUNTIME_STEPS", "2"),
-                ("FAKE_RUNTIME_STEP_RETRY", "1"),
-                ("FAKE_RUNTIME_DELAY_MS", "60"),
-            ],
+            &[("FAKE_RUNTIME_STEPS", "2"), ("FAKE_RUNTIME_STEP_RETRY", "1"), ("FAKE_RUNTIME_DELAY_MS", "60")],
         );
         let session = manager
             .create(workspace.path().to_str().unwrap(), None, None)
@@ -5862,11 +5151,7 @@ mod session_tests {
         assert_eq!(retry["retry"]["attempt"], 1);
         assert_eq!(retry["retry"]["maxAttempts"], 3);
         assert_eq!(retry["retry"]["error"], "overloaded");
-        let after = states
-            .iter()
-            .skip_while(|step| step["state"] != "retrying")
-            .nth(1)
-            .unwrap();
+        let after = states.iter().skip_while(|step| step["state"] != "retrying").nth(1).unwrap();
         assert_eq!(after["state"], "waiting_model", "{states:?}");
         assert!(after["retry"].is_null(), "{states:?}");
     }
@@ -5875,11 +5160,7 @@ mod session_tests {
     async fn a_tool_cut_off_by_stop_reads_as_interrupted() {
         let (manager, _home, workspace) = manager_with_env(
             50,
-            &[
-                ("FAKE_RUNTIME_STEPS", "3"),
-                ("FAKE_RUNTIME_HANG_TOOL", "1"),
-                ("FAKE_RUNTIME_DELAY_MS", "15"),
-            ],
+            &[("FAKE_RUNTIME_STEPS", "3"), ("FAKE_RUNTIME_HANG_TOOL", "1"), ("FAKE_RUNTIME_DELAY_MS", "15")],
         );
         let session = manager
             .create(workspace.path().to_str().unwrap(), None, None)
@@ -5897,10 +5178,7 @@ mod session_tests {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
-        assert_eq!(
-            session.summary()["activeTurn"]["step"]["tools"][0]["id"],
-            "call-2"
-        );
+        assert_eq!(session.summary()["activeTurn"]["step"]["tools"][0]["id"], "call-2");
         session.interrupt().unwrap();
         let closed = loop {
             let event = next_event(&mut rx, "tool.result").await;
@@ -5920,25 +5198,15 @@ mod session_tests {
             .find(|row| row["kind"] == "assistant" && row["step"] == 2)
             .unwrap();
         assert!(
-            reply["blocks"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|block| block["type"] == "toolResult"
-                    && block["toolCallId"] == "call-2"
-                    && block["interrupted"] == true),
+            reply["blocks"].as_array().unwrap().iter().any(|block| block["type"] == "toolResult" && block["toolCallId"] == "call-2" && block["interrupted"] == true),
             "{reply}"
         );
         // Nothing is left looking busy.
-        assert!(
-            !rows.iter().any(|row| row["tool"]["status"] == "running"),
-            "{history}"
-        );
+        assert!(!rows.iter().any(|row| row["tool"]["status"] == "running"), "{history}");
     }
 
     #[tokio::test]
-    async fn an_extension_failure_is_a_notice_not_a_session_error_and_a_stale_context_race_is_neither(
-    ) {
+    async fn an_extension_failure_is_a_notice_not_a_session_error_and_a_stale_context_race_is_neither() {
         let (manager, _home, workspace) = manager(50);
         let session = manager
             .create(workspace.path().to_str().unwrap(), None, None)
@@ -5949,10 +5217,7 @@ mod session_tests {
         tokio::time::sleep(Duration::from_millis(100)).await;
         let mut errors = Vec::new();
         for (id, text) in [
-            (
-                "stale-1",
-                "EXTERR extension ctx is stale after session replacement",
-            ),
+            ("stale-1", "EXTERR extension ctx is stale after session replacement"),
             ("boom-1", "EXTERR flow guard crashed"),
         ] {
             wait_status(&session, Status::Idle).await;
@@ -5962,10 +5227,7 @@ mod session_tests {
                     .await
                     .expect("timed out")
                     .expect("stream closed");
-                assert_ne!(
-                    name, "error",
-                    "an extension failure is not a session error: {data}"
-                );
+                assert_ne!(name, "error", "an extension failure is not a session error: {data}");
                 if name == "session.notice" && data["source"] == "extension" {
                     errors.push(data);
                 } else if name == "turn.end" {
@@ -5989,35 +5251,18 @@ mod session_tests {
             .create(workspace.path().to_str().unwrap(), None, None)
             .unwrap();
         wait_status(&session, Status::Idle).await;
-        session
-            .send("refused-1", "REFUSE Request history is full")
-            .unwrap();
+        session.send("refused-1", "REFUSE Request history is full").unwrap();
         wait_until(|| !session.summary()["failedTurn"].is_null()).await;
         let summary = session.summary();
         // The message that got no reply carries the runtime's own words.
-        assert_eq!(
-            summary["failedTurn"]["clientMessageId"], "refused-1",
-            "{summary}"
-        );
-        assert_eq!(
-            summary["failedTurn"]["error"]["code"], "prompt-refused",
-            "{summary}"
-        );
-        assert_eq!(
-            summary["failedTurn"]["error"]["text"], "Request history is full",
-            "{summary}"
-        );
+        assert_eq!(summary["failedTurn"]["clientMessageId"], "refused-1", "{summary}");
+        assert_eq!(summary["failedTurn"]["error"]["code"], "prompt-refused", "{summary}");
+        assert_eq!(summary["failedTurn"]["error"]["text"], "Request history is full", "{summary}");
         // Nothing else: the session is not failed and no session-wide error is published.
-        assert!(
-            summary["failure"].is_null() && summary["activeTurn"].is_null(),
-            "{summary}"
-        );
+        assert!(summary["failure"].is_null() && summary["activeTurn"].is_null(), "{summary}");
         wait_status(&session, Status::Idle).await;
         let (events, _) = session.events_after(1);
-        assert!(
-            events.iter().all(|event| event.event != "error"),
-            "{events:?}"
-        );
+        assert!(events.iter().all(|event| event.event != "error"), "{events:?}");
         // The next message clears it.
         session.send("after-1", "hello").unwrap();
         assert!(session.summary()["failedTurn"].is_null());
@@ -6031,15 +5276,11 @@ mod session_tests {
             .create(workspace.path().to_str().unwrap(), None, None)
             .unwrap();
         wait_status(&session, Status::Idle).await;
-        session
-            .send("refused-1", "REFUSE Request history is full")
-            .unwrap();
+        session.send("refused-1", "REFUSE Request history is full").unwrap();
         wait_until(|| !session.summary()["failedTurn"].is_null()).await;
         wait_status(&session, Status::Idle).await;
         // The command meant to rescue it is refused: that is the command's answer.
-        session
-            .send("command-1", "/refuse nothing to clear")
-            .unwrap();
+        session.send("command-1", "/refuse nothing to clear").unwrap();
         wait_until(|| {
             session.events_after(1).0.iter().any(|event| {
                 event.event == "session.command_done" && event.data["id"] == "command-1"
@@ -6056,10 +5297,7 @@ mod session_tests {
         wait_status(&session, Status::Idle).await;
         // The failed message, and its Retry, are still the refused message.
         let summary = session.summary();
-        assert_eq!(
-            summary["failedTurn"]["clientMessageId"], "refused-1",
-            "{summary}"
-        );
+        assert_eq!(summary["failedTurn"]["clientMessageId"], "refused-1", "{summary}");
         manager.stop_all();
     }
 
@@ -6067,18 +5305,13 @@ mod session_tests {
     async fn a_refused_stop_says_so_at_stop_and_the_run_goes_on() {
         let (manager, _home, workspace) = manager_with_env(
             200,
-            &[
-                ("FAKE_RUNTIME_DELAY_MS", "60"),
-                ("FAKE_RUNTIME_REFUSE_ABORT", "1"),
-            ],
+            &[("FAKE_RUNTIME_DELAY_MS", "60"), ("FAKE_RUNTIME_REFUSE_ABORT", "1")],
         );
         let session = manager
             .create(workspace.path().to_str().unwrap(), None, None)
             .unwrap();
         wait_status(&session, Status::Idle).await;
-        session
-            .send("first", "a reply that is long enough to stop part way")
-            .unwrap();
+        session.send("first", "a reply that is long enough to stop part way").unwrap();
         wait_until(|| session.summary()["activeTurn"]["phase"] == "running").await;
         assert_eq!(session.interrupt().unwrap()["status"], "cancelling");
         wait_until(|| session.summary()["activeTurn"]["stopError"] == "abort refused").await;
@@ -6113,13 +5346,10 @@ mod session_tests {
 
         let thinking = call(
             app,
-            request(
-                Method::POST,
-                &format!("/v1/sessions/{}/thinking", session.id),
-            )
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(json!({ "level": "high" }).to_string()))
-            .unwrap(),
+            request(Method::POST, &format!("/v1/sessions/{}/thinking", session.id))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "level": "high" }).to_string()))
+                .unwrap(),
         )
         .await;
         assert_eq!(thinking.0, StatusCode::OK, "{}", thinking.2);
@@ -6150,12 +5380,8 @@ mod session_tests {
         // answers, so wait for both.
         for _ in 0..100 {
             let summary = session.summary();
-            if summary["models"]
-                .as_array()
-                .is_some_and(|models| models.len() == 2)
-                && summary["thinkingLevels"]
-                    .as_array()
-                    .is_some_and(|levels| !levels.is_empty())
+            if summary["models"].as_array().is_some_and(|models| models.len() == 2)
+                && summary["thinkingLevels"].as_array().is_some_and(|levels| !levels.is_empty())
             {
                 break;
             }
@@ -6163,11 +5389,7 @@ mod session_tests {
         }
         let summary = session.summary();
         assert_eq!(summary["models"][1]["id"], "other", "{summary}");
-        assert_eq!(
-            summary["thinkingLevels"],
-            json!(["off", "low", "high"]),
-            "{summary}"
-        );
+        assert_eq!(summary["thinkingLevels"], json!(["off", "low", "high"]), "{summary}");
         session.select_model("fixture", "other").await.unwrap();
         assert_eq!(session.summary()["model"]["id"], "other");
         assert_eq!(session.summary()["model"]["name"], "Fixture Other");
@@ -6184,7 +5406,8 @@ mod session_tests {
 
     #[tokio::test]
     async fn a_session_whose_runtime_has_no_model_cannot_send() {
-        let (manager, _home, workspace) = manager_with_env(50, &[("FAKE_RUNTIME_NO_MODEL", "1")]);
+        let (manager, _home, workspace) =
+            manager_with_env(50, &[("FAKE_RUNTIME_NO_MODEL", "1")]);
         let session = manager
             .create(workspace.path().to_str().unwrap(), None, None)
             .unwrap();
@@ -6226,13 +5449,7 @@ mod session_tests {
         session.request_model("fixture", "other");
         session.attach_early();
         session.send("first", "hello").unwrap();
-        wait_until(|| {
-            session.history(50, None)["messages"]
-                .as_array()
-                .is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))
-                && session.status() == Status::Idle
-        })
-        .await;
+        wait_until(|| session.history(50, None)["messages"].as_array().is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant")) && session.status() == Status::Idle).await;
         assert_eq!(session.summary()["model"]["id"], "other");
         // The runtime received the prompt on the picked model, never its own first.
         assert_eq!(std::fs::read_to_string(log.path()).unwrap().trim(), "other");
@@ -6247,13 +5464,7 @@ mod session_tests {
         session.request_model("gone", "removed");
         session.attach_early();
         session.send("first", "hello").unwrap();
-        wait_until(|| {
-            session.history(50, None)["messages"]
-                .as_array()
-                .is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))
-                && session.status() == Status::Idle
-        })
-        .await;
+        wait_until(|| session.history(50, None)["messages"].as_array().is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant")) && session.status() == Status::Idle).await;
         assert_eq!(session.summary()["model"]["id"], "model");
         assert_eq!(session.summary()["model"]["state"], "ready");
         manager.stop_all();
@@ -6261,7 +5472,8 @@ mod session_tests {
 
     #[tokio::test]
     async fn a_message_to_a_runtime_without_a_model_fails_where_it_was_sent() {
-        let (manager, _home, workspace) = manager_with_env(50, &[("FAKE_RUNTIME_NO_MODEL", "1")]);
+        let (manager, _home, workspace) =
+            manager_with_env(50, &[("FAKE_RUNTIME_NO_MODEL", "1")]);
         let path = workspace.path().to_str().unwrap();
         let session = manager.create_pending(path, None, None).unwrap();
         session.attach_early();
@@ -6270,10 +5482,7 @@ mod session_tests {
         let summary = session.summary();
         assert!(summary["activeTurn"].is_null(), "{summary}");
         assert_eq!(summary["model"]["state"], "none");
-        assert!(
-            summary["failure"].is_null(),
-            "only the message failed: {summary}"
-        );
+        assert!(summary["failure"].is_null(), "only the message failed: {summary}");
     }
 
     #[tokio::test]
@@ -6316,21 +5525,14 @@ mod session_tests {
     #[tokio::test]
     async fn a_restarted_runtime_keeps_the_sessions_model() {
         let models = tempfile::NamedTempFile::new().unwrap();
-        std::fs::write(
-            models.path(),
-            json!([
-                { "name": "fixture-model", "provider": "fixture", "id": "model" },
-                { "name": "Fixture Other", "provider": "fixture", "id": "other" },
-            ])
-            .to_string(),
-        )
-        .unwrap();
+        std::fs::write(models.path(), json!([
+            { "name": "fixture-model", "provider": "fixture", "id": "model" },
+            { "name": "Fixture Other", "provider": "fixture", "id": "other" },
+        ]).to_string()).unwrap();
         let file = models.path().to_string_lossy().into_owned();
         let (manager, _home, workspace) =
             manager_with_env(50, &[("FAKE_RUNTIME_MODELS_FILE", file.as_str())]);
-        let session = manager
-            .create_pending(workspace.path().to_str().unwrap(), None, None)
-            .unwrap();
+        let session = manager.create_pending(workspace.path().to_str().unwrap(), None, None).unwrap();
         session.attach_early();
         // A window shows it.
         let _stream = manager.connect_client("window");
@@ -6339,24 +5541,12 @@ mod session_tests {
         wait_until(|| session.summary()["models"].as_array().map_or(0, Vec::len) == 2).await;
         session.select_model("fixture", "other").await.unwrap();
         let pid = session.runtime_pid().unwrap();
-        std::process::Command::new("kill")
-            .arg("-9")
-            .arg(pid.to_string())
-            .status()
-            .unwrap();
+        std::process::Command::new("kill").arg("-9").arg(pid.to_string()).status().unwrap();
         // The host restarts the runtime; the new one starts on its own first
         // model, and the session's model is handed back to it.
         wait_until(|| session.runtime_pid().is_some_and(|now| now != pid)).await;
-        wait_until(|| {
-            session.summary()["model"]["state"] == "ready" && session.status() == Status::Idle
-        })
-        .await;
-        assert_eq!(
-            session.summary()["model"]["id"],
-            "other",
-            "{}",
-            session.summary()
-        );
+        wait_until(|| session.summary()["model"]["state"] == "ready" && session.status() == Status::Idle).await;
+        assert_eq!(session.summary()["model"]["id"], "other", "{}", session.summary());
         manager.stop_all();
     }
 
@@ -6379,29 +5569,14 @@ mod session_tests {
         let answered = |session: &Arc<crate::session::Session>| {
             session.status() == Status::Idle
                 && session.saved_path().is_some()
-                && session.history(50, None)["messages"]
-                    .as_array()
-                    .is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))
+                && session.history(50, None)["messages"].as_array().is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))
         };
         wait_until(|| answered(&shown) && answered(&background)).await;
         // The run in view needs no mark; the one in the background ends finished.
-        assert_eq!(
-            shown.summary()["unseenRun"],
-            Value::Null,
-            "{}",
-            shown.summary()
-        );
-        assert_eq!(
-            background.summary()["unseenRun"]["outcome"],
-            "done",
-            "{}",
-            background.summary()
-        );
+        assert_eq!(shown.summary()["unseenRun"], Value::Null, "{}", shown.summary());
+        assert_eq!(background.summary()["unseenRun"]["outcome"], "done", "{}", background.summary());
         let listed = manager.list();
-        let row = listed
-            .iter()
-            .find(|row| row["sessionId"] == background.id.as_str())
-            .unwrap();
+        let row = listed.iter().find(|row| row["sessionId"] == background.id.as_str()).unwrap();
         assert_eq!(row["unseenRun"]["outcome"], "done", "{row}");
         // Showing it is seeing it.
         manager.hold("window", &background.id);
@@ -6418,38 +5593,18 @@ mod session_tests {
     #[tokio::test]
     async fn a_message_sent_while_the_runtime_recovers_is_held_and_answered() {
         let (manager, _home, workspace) = manager(50);
-        let session = manager
-            .create_pending(workspace.path().to_str().unwrap(), None, None)
-            .unwrap();
+        let session = manager.create_pending(workspace.path().to_str().unwrap(), None, None).unwrap();
         session.attach_early();
         let _stream = manager.connect_client("window");
         manager.hold("window", &session.id);
         session.send("first", "hello").unwrap();
-        wait_until(|| {
-            session.status() == Status::Idle
-                && session.history(50, None)["messages"]
-                    .as_array()
-                    .is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))
-        })
-        .await;
+        wait_until(|| session.status() == Status::Idle && session.history(50, None)["messages"].as_array().is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))).await;
         let pid = session.runtime_pid().unwrap();
-        std::process::Command::new("kill")
-            .arg("-9")
-            .arg(pid.to_string())
-            .status()
-            .unwrap();
+        std::process::Command::new("kill").arg("-9").arg(pid.to_string()).status().unwrap();
         wait_until(|| session.status() == Status::Recovering).await;
         // The session is still there: its message is held, not refused.
         session.send("during", "again").unwrap();
-        wait_until(|| {
-            session.status() == Status::Idle
-                && session.history(50, None)["messages"]
-                    .as_array()
-                    .is_some_and(|rows| {
-                        rows.iter().filter(|row| row["kind"] == "assistant").count() == 2
-                    })
-        })
-        .await;
+        wait_until(|| session.status() == Status::Idle && session.history(50, None)["messages"].as_array().is_some_and(|rows| rows.iter().filter(|row| row["kind"] == "assistant").count() == 2)).await;
         manager.stop_all();
     }
 
@@ -6467,88 +5622,40 @@ mod session_tests {
         manager.hold("window", &left.id);
         manager.hold("window", &shown.id);
         for session in [&shown, &left] {
-            session
-                .send(&format!("first-{}", session.id), "hello")
-                .unwrap();
+            session.send(&format!("first-{}", session.id), "hello").unwrap();
         }
         for session in [&shown, &left] {
-            wait_until(|| {
-                session.status() == Status::Idle
-                    && session.history(50, None)["messages"]
-                        .as_array()
-                        .is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))
-            })
-            .await;
+            wait_until(|| session.status() == Status::Idle && session.history(50, None)["messages"].as_array().is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))).await;
         }
         let (shown_pid, left_pid) = (shown.runtime_pid().unwrap(), left.runtime_pid().unwrap());
         for pid in [shown_pid, left_pid] {
-            std::process::Command::new("kill")
-                .arg("-9")
-                .arg(pid.to_string())
-                .status()
-                .unwrap();
+            std::process::Command::new("kill").arg("-9").arg(pid.to_string()).status().unwrap();
         }
         // The session the window shows gets a new runtime at once.
-        wait_until(|| {
-            shown.runtime_pid().is_some_and(|now| now != shown_pid)
-                && shown.status() == Status::Idle
-        })
-        .await;
+        wait_until(|| shown.runtime_pid().is_some_and(|now| now != shown_pid) && shown.status() == Status::Idle).await;
         // The one nobody uses waits for its next message, which it still takes.
         wait_until(|| left.status() == Status::Stopped).await;
-        assert!(
-            left.runtime_pid().is_none_or(|pid| pid == left_pid),
-            "no new runtime"
-        );
+        assert!(left.runtime_pid().is_none_or(|pid| pid == left_pid), "no new runtime");
         left.send("again", "again").unwrap();
-        wait_until(|| {
-            left.status() == Status::Idle
-                && left.history(50, None)["messages"]
-                    .as_array()
-                    .is_some_and(|rows| {
-                        rows.iter().filter(|row| row["kind"] == "assistant").count() == 2
-                    })
-        })
-        .await;
+        wait_until(|| left.status() == Status::Idle && left.history(50, None)["messages"].as_array().is_some_and(|rows| rows.iter().filter(|row| row["kind"] == "assistant").count() == 2)).await;
         manager.stop_all();
     }
 
     #[tokio::test]
     async fn a_stopped_session_starts_again_for_a_message() {
         let (manager, _home, workspace) = manager(50);
-        let session = manager
-            .create_pending(workspace.path().to_str().unwrap(), None, None)
-            .unwrap();
+        let session = manager.create_pending(workspace.path().to_str().unwrap(), None, None).unwrap();
         session.attach_early();
         session.send("first", "hello").unwrap();
-        wait_until(|| {
-            session.status() == Status::Idle
-                && session.history(50, None)["messages"]
-                    .as_array()
-                    .is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))
-        })
-        .await;
+        wait_until(|| session.status() == Status::Idle && session.history(50, None)["messages"].as_array().is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))).await;
         session.stop();
         assert_eq!(session.status(), Status::Stopped);
         // Its model stays on screen: nothing is on its way.
-        assert_eq!(
-            session.summary()["model"]["state"],
-            "ready",
-            "{}",
-            session.summary()
-        );
+        assert_eq!(session.summary()["model"]["state"], "ready", "{}", session.summary());
         assert_eq!(session.summary()["model"]["id"], "model");
         // The same session takes the message and starts a runtime for it.
         session.send("after-stop", "again").unwrap();
-        wait_until(|| {
-            session.status() == Status::Idle
-                && session.history(50, None)["messages"]
-                    .as_array()
-                    .is_some_and(|rows| {
-                        rows.iter().filter(|row| row["kind"] == "assistant").count() == 2
-                    })
-        })
-        .await;
+        wait_until(|| session.status() == Status::Idle && session.history(50, None)["messages"].as_array().is_some_and(|rows| rows.iter().filter(|row| row["kind"] == "assistant").count() == 2)).await;
         manager.stop_all();
     }
 
@@ -6558,9 +5665,7 @@ mod session_tests {
         let log_path = log.path().to_string_lossy().into_owned();
         let (manager, _home, workspace) =
             manager_with_env(50, &[("FAKE_RUNTIME_PROMPT_MODEL_LOG", log_path.as_str())]);
-        let session = manager
-            .create_pending(workspace.path().to_str().unwrap(), None, None)
-            .unwrap();
+        let session = manager.create_pending(workspace.path().to_str().unwrap(), None, None).unwrap();
         session.attach_early();
         wait_status(&session, Status::Idle).await;
         wait_until(|| session.summary()["models"].as_array().map_or(0, Vec::len) == 2).await;
@@ -6573,13 +5678,7 @@ mod session_tests {
         // A pick made while stopped is shown at once and used by the next runtime.
         session.select_model("fixture", "other").await.unwrap();
         session.send("after-stop", "hello").unwrap();
-        wait_until(|| {
-            session.status() == Status::Idle
-                && session.history(50, None)["messages"]
-                    .as_array()
-                    .is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))
-        })
-        .await;
+        wait_until(|| session.status() == Status::Idle && session.history(50, None)["messages"].as_array().is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))).await;
         assert_eq!(session.summary()["model"]["id"], "other");
         assert_eq!(std::fs::read_to_string(log.path()).unwrap().trim(), "other");
         manager.stop_all();
@@ -6606,10 +5705,7 @@ mod session_tests {
         next.attach_early();
         let starting = next.summary();
         if starting["model"]["state"] == "resolving" {
-            assert_eq!(
-                starting["model"]["expected"]["name"], "Fixture Other",
-                "{starting}"
-            );
+            assert_eq!(starting["model"]["expected"]["name"], "Fixture Other", "{starting}");
         }
         // A configuration change forgets what the runtimes said.
         manager.forget_known_models();
@@ -6626,16 +5722,9 @@ mod session_tests {
             .create(workspace.path().to_str().unwrap(), None, None)
             .unwrap();
         wait_status(&session, Status::Idle).await;
-        let refused = session
-            .select_model("fixture", "missing")
-            .await
-            .unwrap_err();
+        let refused = session.select_model("fixture", "missing").await.unwrap_err();
         assert_eq!(refused.code, "model-unavailable");
-        assert!(
-            refused.message.contains("Model not found"),
-            "{}",
-            refused.message
-        );
+        assert!(refused.message.contains("Model not found"), "{}", refused.message);
         tokio::time::sleep(Duration::from_millis(100)).await;
         assert_eq!(session.status(), Status::Idle);
         assert_eq!(session.summary()["model"]["id"], "model");
@@ -6648,9 +5737,7 @@ mod session_tests {
     async fn a_saved_conversation_that_names_no_model_shows_the_runtimes_start_model_at_rest() {
         let (manager, _home, workspace) = manager(50);
         // A runtime has answered which model it starts with.
-        let first = manager
-            .create(workspace.path().to_str().unwrap(), None, None)
-            .unwrap();
+        let first = manager.create(workspace.path().to_str().unwrap(), None, None).unwrap();
         wait_status(&first, Status::Idle).await;
         // Written by an older version: no model change, no reply with a model.
         let header = json!({ "type": "session", "version": 1, "id": "old", "timestamp": "2026-01-01T00:00:00Z", "cwd": workspace.path().to_string_lossy() });
@@ -6658,11 +5745,7 @@ mod session_tests {
         let file = workspace.path().join("old.jsonl");
         std::fs::write(&file, format!("{header}\n{user}\n")).unwrap();
         let session = manager
-            .create_pending(
-                workspace.path().to_str().unwrap(),
-                Some(file.to_string_lossy().into_owned()),
-                None,
-            )
+            .create_pending(workspace.path().to_str().unwrap(), Some(file.to_string_lossy().into_owned()), None)
             .unwrap();
         // Nothing is on its way without a runtime: never a spinner.
         let model = &session.info()["model"];
@@ -6672,11 +5755,7 @@ mod session_tests {
         session.attach_early();
         let opening = &session.info()["model"];
         if opening["state"] == "resolving" {
-            assert_eq!(
-                opening["expected"]["id"],
-                first.info()["model"]["id"],
-                "{opening}"
-            );
+            assert_eq!(opening["expected"]["id"], first.info()["model"]["id"], "{opening}");
         }
         manager.stop_all();
     }
@@ -6690,27 +5769,13 @@ mod session_tests {
         let file = workspace.path().join("old.jsonl");
         std::fs::write(&file, format!("{header}\n{user}\n{reply}\n")).unwrap();
         let session = manager
-            .create_pending(
-                workspace.path().to_str().unwrap(),
-                Some(file.to_string_lossy().into_owned()),
-                None,
-            )
+            .create_pending(workspace.path().to_str().unwrap(), Some(file.to_string_lossy().into_owned()), None)
             .unwrap();
         session.open_saved_history();
-        let rows = session.history(50, None)["messages"]
-            .as_array()
-            .cloned()
-            .unwrap_or_default();
+        let rows = session.history(50, None)["messages"].as_array().cloned().unwrap_or_default();
         let mut texts: Vec<&str> = rows.iter().filter_map(|row| row["text"].as_str()).collect();
         texts.sort_unstable();
-        assert_eq!(
-            texts,
-            [
-                "An answer written by an older version.",
-                "Session from an older version"
-            ],
-            "{rows:?}"
-        );
+        assert_eq!(texts, ["An answer written by an older version.", "Session from an older version"], "{rows:?}");
         manager.stop_all();
     }
 
@@ -6722,11 +5787,7 @@ mod session_tests {
         let file = workspace.path().join("saved.jsonl");
         std::fs::write(&file, format!("{header}\n{change}\n")).unwrap();
         let session = manager
-            .create(
-                workspace.path().to_str().unwrap(),
-                Some(file.to_string_lossy().into_owned()),
-                None,
-            )
+            .create(workspace.path().to_str().unwrap(), Some(file.to_string_lossy().into_owned()), None)
             .unwrap();
         // Until its runtime answers, it shows the model its file (the runtime's
         // own record) says it last used; only the runtime's answer decides.
@@ -6734,18 +5795,8 @@ mod session_tests {
         assert_eq!(opening["model"]["state"], "resolving", "{opening}");
         assert_eq!(opening["model"]["expected"]["id"], "own-model", "{opening}");
         wait_status(&session, Status::Idle).await;
-        assert_eq!(
-            session.info()["model"]["id"],
-            "own-model",
-            "{}",
-            session.info()
-        );
-        assert_eq!(
-            session.info()["model"]["state"],
-            "ready",
-            "{}",
-            session.info()
-        );
+        assert_eq!(session.info()["model"]["id"], "own-model", "{}", session.info());
+        assert_eq!(session.info()["model"]["state"], "ready", "{}", session.info());
     }
 
     #[tokio::test]
@@ -6785,36 +5836,16 @@ mod session_tests {
         let status = pool.wait_settled(Duration::from_secs(10)).await;
         assert_eq!(status["state"], "ready", "{status}");
         let sessions = manager.runtime_home().join("state").join("sessions");
-        let before: Vec<std::path::PathBuf> = std::fs::read_dir(&sessions)
-            .unwrap()
-            .filter_map(Result::ok)
-            .map(|entry| entry.path())
-            .collect();
+        let before: Vec<std::path::PathBuf> = std::fs::read_dir(&sessions).unwrap().filter_map(Result::ok).map(|entry| entry.path()).collect();
         let session = manager.create_pending(folder, None, None).unwrap();
         session.attach_early();
         // Its file is known the moment it takes the runtime, and it is the
         // runtime's own blank session: no file of the host's.
-        let path = session.info()["sessionPath"]
-            .as_str()
-            .expect("path at once")
-            .to_string();
-        assert!(
-            before.contains(&std::path::PathBuf::from(&path)),
-            "{path} not in {before:?}"
-        );
+        let path = session.info()["sessionPath"].as_str().expect("path at once").to_string();
+        assert!(before.contains(&std::path::PathBuf::from(&path)), "{path} not in {before:?}");
         session.send("first", "hello").unwrap();
-        wait_until(|| {
-            session.status() == Status::Idle
-                && session.history(50, None)["messages"]
-                    .as_array()
-                    .is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))
-        })
-        .await;
-        assert!(
-            session.summary()["failure"].is_null(),
-            "{}",
-            session.summary()
-        );
+        wait_until(|| session.status() == Status::Idle && session.history(50, None)["messages"].as_array().is_some_and(|rows| rows.iter().any(|row| row["kind"] == "assistant"))).await;
+        assert!(session.summary()["failure"].is_null(), "{}", session.summary());
         manager.stop_all();
     }
 
@@ -6823,34 +5854,20 @@ mod session_tests {
         let (manager, _home, workspace) = manager(50);
         // The saved list is read once, before the conversation exists.
         assert!(manager.persisted(None, false).is_empty());
-        let session = manager
-            .create(workspace.path().to_str().unwrap(), None, None)
-            .unwrap();
+        let session = manager.create(workspace.path().to_str().unwrap(), None, None).unwrap();
         wait_status(&session, Status::Idle).await;
         session.send("m1", "hello").unwrap();
         wait_status(&session, Status::Idle).await;
-        let path = session.info()["sessionPath"]
-            .as_str()
-            .expect("path")
-            .to_string();
+        let path = session.info()["sessionPath"].as_str().expect("path").to_string();
         // What the runtime saves of the turn.
-        let mut file = std::fs::OpenOptions::new()
-            .append(true)
-            .open(&path)
-            .unwrap();
-        std::io::Write::write_all(
-            &mut file,
-            b"{\"type\":\"message\",\"message\":{\"role\":\"user\",\"content\":\"hello\"}}\n",
-        )
-        .unwrap();
+        let mut file = std::fs::OpenOptions::new().append(true).open(&path).unwrap();
+        std::io::Write::write_all(&mut file, b"{\"type\":\"message\",\"message\":{\"role\":\"user\",\"content\":\"hello\"}}\n").unwrap();
         drop(file);
         manager.reap_idle(IdleLimits::all(Duration::ZERO));
         assert!(manager.get(&session.id).is_none(), "released");
         let listed = manager.persisted(None, false);
         assert!(
-            listed.iter().any(|entry| entry["sessionPath"]
-                .as_str()
-                .is_some_and(|value| crate::session::canonical_path(&path) == value)),
+            listed.iter().any(|entry| entry["sessionPath"].as_str().is_some_and(|value| crate::session::canonical_path(&path) == value)),
             "{path} missing from {listed:?}"
         );
         manager.stop_all();
@@ -6861,23 +5878,12 @@ mod session_tests {
         let refusal = tempfile::NamedTempFile::new().unwrap();
         std::fs::write(refusal.path(), "401 Unauthorized: invalid api key").unwrap();
         let file = refusal.path().to_string_lossy().to_string();
-        let (manager, _home, workspace) =
-            manager_with_env(50, &[("FAKE_RUNTIME_REPLY_ERROR_FILE", file.as_str())]);
-        let session = manager
-            .create(workspace.path().to_str().unwrap(), None, None)
-            .unwrap();
+        let (manager, _home, workspace) = manager_with_env(50, &[("FAKE_RUNTIME_REPLY_ERROR_FILE", file.as_str())]);
+        let session = manager.create(workspace.path().to_str().unwrap(), None, None).unwrap();
         wait_status(&session, Status::Idle).await;
         session.send("m1", "hello").unwrap();
-        wait_until(|| {
-            session.history(50, None)["messages"]
-                .as_array()
-                .is_some_and(|rows| rows.iter().any(|row| row["errorCode"] == "auth"))
-        })
-        .await;
-        assert_eq!(
-            manager.providers().view()["fixture"]["text"],
-            "401 Unauthorized: invalid api key"
-        );
+        wait_until(|| session.history(50, None)["messages"].as_array().is_some_and(|rows| rows.iter().any(|row| row["errorCode"] == "auth"))).await;
+        assert_eq!(manager.providers().view()["fixture"]["text"], "401 Unauthorized: invalid api key");
         wait_status(&session, Status::Idle).await;
         std::fs::write(refusal.path(), "").unwrap();
         session.send("m2", "again").unwrap();
@@ -6912,33 +5918,15 @@ mod session_tests {
         wait_status(&session, Status::Idle).await;
         // Without a warm runtime: the latest list a runtime answered.
         wait_until(|| session.summary()["models"].as_array().map_or(0, Vec::len) == 2).await;
-        let known = call(
-            app.clone(),
-            request(Method::GET, "/v1/models")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
+        let known = call(app.clone(), request(Method::GET, "/v1/models").body(Body::empty()).unwrap()).await;
         assert_eq!(known.0, StatusCode::OK, "{}", known.2);
         manager.forget_known_models();
-        let none = call(
-            app.clone(),
-            request(Method::GET, "/v1/models")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
+        let none = call(app.clone(), request(Method::GET, "/v1/models").body(Body::empty()).unwrap()).await;
         assert_eq!(none.0, StatusCode::SERVICE_UNAVAILABLE, "{}", none.2);
         let pool = manager.enable_warm_runtime().expect("warm pool");
         pool.aim(&std::fs::canonicalize(workspace.path()).unwrap());
         pool.wait_settled(Duration::from_secs(10)).await;
-        let listed = call(
-            app,
-            request(Method::GET, "/v1/models")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
+        let listed = call(app, request(Method::GET, "/v1/models").body(Body::empty()).unwrap()).await;
         assert_eq!(listed.0, StatusCode::OK, "{}", listed.2);
         let body: Value = serde_json::from_str(&listed.2).unwrap();
         assert_eq!(body["models"][0]["id"], "model", "{body}");
@@ -6984,18 +5972,8 @@ mod session_tests {
         wait_status(&used, Status::Idle).await;
         // The client moves on: the untouched one is released at once, the used one is not.
         manager.hold("window", &used.id);
-        let left_file = left
-            .session_path
-            .lock()
-            .unwrap()
-            .clone()
-            .expect("a new session has a file");
-        let used_file = used
-            .session_path
-            .lock()
-            .unwrap()
-            .clone()
-            .expect("a new session has a file");
+        let left_file = left.session_path.lock().unwrap().clone().expect("a new session has a file");
+        let used_file = used.session_path.lock().unwrap().clone().expect("a new session has a file");
         manager.reap_idle(IdleLimits::all(Duration::from_secs(3600)));
         assert!(manager.get(&left.id).is_none());
         assert_eq!(left.status(), Status::Stopped);
@@ -7017,25 +5995,16 @@ mod session_tests {
         let mut visited = Vec::new();
         for n in 0..5 {
             let path = workspace.path().join(format!("s{n}.jsonl"));
-            let session = manager
-                .create(folder, Some(path.to_string_lossy().into_owned()), None)
-                .unwrap();
+            let session = manager.create(folder, Some(path.to_string_lossy().into_owned()), None).unwrap();
             manager.hold("window", &session.id);
             wait_status(&session, Status::Idle).await;
             session.send(&format!("m{n}"), "hello").unwrap();
             wait_status(&session, Status::Idle).await;
             visited.push(session);
         }
-        let limits = IdleLimits {
-            idle: Duration::ZERO,
-            pending: Duration::from_secs(3600),
-            released_hold: Duration::from_secs(3600),
-        };
+        let limits = IdleLimits { idle: Duration::ZERO, pending: Duration::from_secs(3600), released_hold: Duration::from_secs(3600) };
         manager.reap_idle(limits);
-        let live: Vec<_> = visited
-            .iter()
-            .filter(|session| session.runtime_pid().is_some() && session.status() == Status::Idle)
-            .collect();
+        let live: Vec<_> = visited.iter().filter(|session| session.runtime_pid().is_some() && session.status() == Status::Idle).collect();
         assert_eq!(live.len(), 1, "only the shown session keeps its runtime");
         assert_eq!(live[0].id, visited[4].id);
         for session in &visited[..4] {
@@ -7055,36 +6024,19 @@ mod session_tests {
         let left = manager.create_pending(folder, None, None).unwrap();
         left.attach_early();
         wait_until(|| left.session_path.lock().unwrap().is_some()).await;
-        let left_file = left
-            .session_path
-            .lock()
-            .unwrap()
-            .clone()
-            .expect("a new session has a file");
+        let left_file = left.session_path.lock().unwrap().clone().expect("a new session has a file");
         let kept = manager.create_pending(folder, None, None).unwrap();
         kept.attach_early();
         wait_until(|| kept.session_path.lock().unwrap().is_some()).await;
-        let kept_file = kept
-            .session_path
-            .lock()
-            .unwrap()
-            .clone()
-            .expect("a new session has a file");
+        let kept_file = kept.session_path.lock().unwrap().clone().expect("a new session has a file");
         wait_status(&left, Status::Idle).await;
         wait_status(&kept, Status::Idle).await;
         assert!(std::path::Path::new(&left_file).exists());
         let _stream = manager.connect_client("window");
         manager.hold("window", &kept.id);
         manager.reap_idle(IdleLimits::all(Duration::ZERO));
-        assert!(
-            std::path::Path::new(&kept_file).exists(),
-            "shown by a client: kept"
-        );
-        assert!(
-            matches!(left.status(), Status::Cancelled | Status::Stopped),
-            "{:?}",
-            left.status()
-        );
+        assert!(std::path::Path::new(&kept_file).exists(), "shown by a client: kept");
+        assert!(matches!(left.status(), Status::Cancelled | Status::Stopped), "{:?}", left.status());
         assert!(!std::path::Path::new(&left_file).exists());
         // A file that holds a conversation is never removed, whatever the host thinks.
         std::fs::OpenOptions::new()
@@ -7155,11 +6107,7 @@ mod session_tests {
             ],
         );
         let runs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        manager.prepare_with(applying_preparer(
-            applied.clone(),
-            Duration::from_millis(800),
-            runs.clone(),
-        ));
+        manager.prepare_with(applying_preparer(applied.clone(), Duration::from_millis(800), runs.clone()));
         let pool = manager.enable_warm_runtime().expect("warm pool");
         let status = pool.status();
         assert_eq!(status["state"], "starting", "{status}");
@@ -7168,40 +6116,16 @@ mod session_tests {
         let folder = workspace.path().to_str().unwrap();
         // A session with nothing to take waits for the preparation too.
         let first = manager
-            .create(
-                folder,
-                Some(
-                    workspace
-                        .path()
-                        .join("a.jsonl")
-                        .to_string_lossy()
-                        .into_owned(),
-                ),
-                None,
-            )
+            .create(folder, Some(workspace.path().join("a.jsonl").to_string_lossy().into_owned()), None)
             .unwrap();
         tokio::time::sleep(Duration::from_millis(300)).await;
-        assert_eq!(
-            first.runtime_pid(),
-            None,
-            "no runtime before the home is prepared"
-        );
+        assert_eq!(first.runtime_pid(), None, "no runtime before the home is prepared");
         assert!(pool.must_wait(), "{}", pool.status());
         wait_status(&first, Status::Idle).await;
         // Prepared once; from now on runtimes start beside each other.
         assert!(!pool.must_wait());
         let second = manager
-            .create(
-                folder,
-                Some(
-                    workspace
-                        .path()
-                        .join("b.jsonl")
-                        .to_string_lossy()
-                        .into_owned(),
-                ),
-                None,
-            )
+            .create(folder, Some(workspace.path().join("b.jsonl").to_string_lossy().into_owned()), None)
             .unwrap();
         wait_status(&second, Status::Idle).await;
         assert_ne!(second.runtime_pid(), first.runtime_pid());
@@ -7220,23 +6144,14 @@ mod session_tests {
         let lock = locks.path().join("profile.lock");
         let (manager, _home, workspace) = manager_with_env(
             50,
-            &[
-                ("FAKE_RUNTIME_PROFILE_LOCK", lock.to_str().unwrap()),
-                ("FAKE_RUNTIME_PROFILE_MS", "3000"),
-            ],
+            &[("FAKE_RUNTIME_PROFILE_LOCK", lock.to_str().unwrap()), ("FAKE_RUNTIME_PROFILE_MS", "3000")],
         );
         let pool = manager.enable_warm_runtime().expect("warm pool");
         wait_until(|| lock.exists()).await;
         pool.aim(workspace.path());
         wait_until(|| pool.status()["state"] == "failed").await;
-        let error = pool.status()["error"]
-            .as_str()
-            .unwrap_or_default()
-            .to_string();
-        assert!(
-            error.contains("another profile operation is in progress"),
-            "{error}"
-        );
+        let error = pool.status()["error"].as_str().unwrap_or_default().to_string();
+        assert!(error.contains("another profile operation is in progress"), "{error}");
         manager.stop_all();
     }
 
@@ -7258,11 +6173,7 @@ mod session_tests {
             ],
         );
         let runs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        manager.prepare_with(applying_preparer(
-            applied.clone(),
-            Duration::ZERO,
-            runs.clone(),
-        ));
+        manager.prepare_with(applying_preparer(applied.clone(), Duration::ZERO, runs.clone()));
         let pool = manager.enable_warm_runtime().expect("warm pool");
         wait_until(|| pool.status()["warm"] == 1).await;
         pool.aim(workspace.path());
@@ -7298,10 +6209,7 @@ mod session_tests {
         let pool = manager.enable_warm_runtime().expect("warm pool");
         let status = pool.wait_settled(Duration::from_secs(10)).await;
         assert_eq!(status["state"], "failed", "{status}");
-        assert_eq!(
-            status["error"],
-            "C:\\data\\agent\\settings.json: EPERM (open)"
-        );
+        assert_eq!(status["error"], "C:\\data\\agent\\settings.json: EPERM (open)");
         assert!(status["step"].is_null(), "{status}");
         // The client's retry (aim) prepares again.
         pool.reset_failures();
@@ -7357,10 +6265,7 @@ mod session_tests {
     impl installation::Installer for FixtureInstaller {
         fn inspect(&self) -> installation::Found {
             if self.present() {
-                installation::Found::Current {
-                    version: "0.2.5".into(),
-                    node_version: None,
-                }
+                installation::Found::Current { version: "0.2.5".into(), node_version: None }
             } else {
                 installation::Found::Absent
             }
@@ -7389,11 +6294,7 @@ mod session_tests {
     /// A managed host as `main` wires it, with the fixture installer.
     fn installed_manager(
         managed: &std::path::Path,
-    ) -> (
-        Arc<SessionManager>,
-        Arc<installation::Installation>,
-        Arc<std::sync::Mutex<()>>,
-    ) {
+    ) -> (Arc<SessionManager>, Arc<installation::Installation>, Arc<std::sync::Mutex<()>>) {
         let manager = Arc::new(SessionManager::managed(
             managed.to_path_buf(),
             managed.to_path_buf(),
@@ -7404,10 +6305,7 @@ mod session_tests {
         ));
         let gate = Arc::new(std::sync::Mutex::new(()));
         let installation = installation::Installation::new(
-            FixtureInstaller {
-                root: managed.to_path_buf(),
-                gate: gate.clone(),
-            },
+            FixtureInstaller { root: managed.to_path_buf(), gate: gate.clone() },
             None,
         );
         manager.use_installation(installation.clone());
@@ -7457,18 +6355,13 @@ mod session_tests {
             .err()
             .expect("not installed yet");
         assert_eq!(error.code, "runtime-not-ready", "{}", error.message);
-        assert_eq!(
-            error.details.as_ref().unwrap()["installation"]["state"],
-            "installing"
-        );
+        assert_eq!(error.details.as_ref().unwrap()["installation"]["state"], "installing");
         // Files written while the installation runs are not used yet.
         assert!(manager.node_executable().is_none());
         drop(held);
         wait_installed(&installation).await;
 
-        let pool = manager
-            .warm_runtime()
-            .expect("the warm pool started with the installation");
+        let pool = manager.warm_runtime().expect("the warm pool started with the installation");
         let status = pool.wait_settled(Duration::from_secs(10)).await;
         assert_eq!(status["state"], "ready", "{status}");
         let session = manager
@@ -7493,11 +6386,7 @@ mod session_tests {
         manager.enable_warm_runtime();
         installation.begin();
         wait_installed(&installation).await;
-        manager
-            .warm_runtime()
-            .unwrap()
-            .wait_settled(Duration::from_secs(10))
-            .await;
+        manager.warm_runtime().unwrap().wait_settled(Duration::from_secs(10)).await;
 
         std::fs::remove_dir_all(managed.path().join("app")).unwrap();
         let error = manager
@@ -7506,11 +6395,7 @@ mod session_tests {
             .expect("the files are gone");
         assert_eq!(error.code, "runtime-not-ready");
         wait_installed(&installation).await;
-        let status = manager
-            .warm_runtime()
-            .unwrap()
-            .wait_settled(Duration::from_secs(10))
-            .await;
+        let status = manager.warm_runtime().unwrap().wait_settled(Duration::from_secs(10)).await;
         assert_eq!(status["state"], "ready", "{status}");
         let session = manager
             .create_pending(workspace.path().to_str().unwrap(), None, None)
@@ -7527,14 +6412,8 @@ mod session_tests {
         let managed = tempfile::tempdir().unwrap();
         let (sessions, installation, gate) = installed_manager(managed.path());
         let control = Arc::new(
-            control::ControlManager::new(
-                managed.path(),
-                managed.path(),
-                None,
-                &managed.path().join("data"),
-                None,
-            )
-            .expect("control manager"),
+            control::ControlManager::new(managed.path(), managed.path(), None, &managed.path().join("data"), None)
+                .expect("control manager"),
         );
         control.watch_installation(installation.clone());
         let state = AppState {
@@ -7548,48 +6427,24 @@ mod session_tests {
             events: events::EventHub::new(),
             web: Arc::new(web_access::WebAccess::disabled()),
         };
-        let (status, _, body) = call(
-            router(state.clone()),
-            request(Method::GET, "/v1/app").body(Body::empty()).unwrap(),
-        )
-        .await;
+        let (status, _, body) = call(router(state.clone()), request(Method::GET, "/v1/app").body(Body::empty()).unwrap()).await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(
-            serde_json::from_str::<Value>(&body).unwrap()["installation"]["state"],
-            "absent"
-        );
+        assert_eq!(serde_json::from_str::<Value>(&body).unwrap()["installation"]["state"], "absent");
 
         let held = gate.lock().unwrap();
-        let (status, _, body) = call(
-            router(state.clone()),
-            request(Method::POST, "/v1/runtime/install")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
+        let (status, _, body) = call(router(state.clone()), request(Method::POST, "/v1/runtime/install").body(Body::empty()).unwrap()).await;
         assert_eq!(status, StatusCode::ACCEPTED, "{body}");
         let answer: Value = serde_json::from_str(&body).unwrap();
         assert_eq!(answer["started"], true);
         assert_eq!(answer["installation"]["state"], "installing");
         // Asking again while it runs changes nothing.
-        let (_, _, body) = call(
-            router(state.clone()),
-            request(Method::POST, "/v1/runtime/repair")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
-        assert_eq!(
-            serde_json::from_str::<Value>(&body).unwrap()["started"],
-            false
-        );
+        let (_, _, body) = call(router(state.clone()), request(Method::POST, "/v1/runtime/repair").body(Body::empty()).unwrap()).await;
+        assert_eq!(serde_json::from_str::<Value>(&body).unwrap()["started"], false);
         let (status, _, body) = call(
             router(state.clone()),
             request(Method::POST, "/v1/sessions")
                 .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    json!({ "workspacePath": managed.path() }).to_string(),
-                ))
+                .body(Body::from(json!({ "workspacePath": managed.path() }).to_string()))
                 .unwrap(),
         )
         .await;
@@ -7599,33 +6454,14 @@ mod session_tests {
         assert_eq!(refusal["error"]["installation"]["state"], "installing");
         drop(held);
         wait_installed(&installation).await;
-        let (_, _, body) = call(
-            router(state.clone()),
-            request(Method::GET, "/v1/app").body(Body::empty()).unwrap(),
-        )
-        .await;
-        assert_eq!(
-            serde_json::from_str::<Value>(&body).unwrap()["installation"]["state"],
-            "ready"
-        );
-        let (status, _, _) = call(
-            router(state.clone()),
-            request(Method::POST, "/v1/runtime/unknown")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
+        let (_, _, body) = call(router(state.clone()), request(Method::GET, "/v1/app").body(Body::empty()).unwrap()).await;
+        assert_eq!(serde_json::from_str::<Value>(&body).unwrap()["installation"]["state"], "ready");
+        let (status, _, _) = call(router(state.clone()), request(Method::POST, "/v1/runtime/unknown").body(Body::empty()).unwrap()).await;
         assert_eq!(status, StatusCode::BAD_REQUEST);
         state.sessions.stop_all();
 
         let (given, _home, _workspace) = manager(50);
-        let (status, _, body) = call(
-            app(given),
-            request(Method::POST, "/v1/runtime/install")
-                .body(Body::empty())
-                .unwrap(),
-        )
-        .await;
+        let (status, _, body) = call(app(given), request(Method::POST, "/v1/runtime/install").body(Body::empty()).unwrap()).await;
         assert_eq!(status, StatusCode::CONFLICT, "{body}");
         assert!(body.contains("runtime-not-managed"));
     }
@@ -7637,13 +6473,8 @@ mod session_tests {
     async fn a_session_whose_warm_runtime_dies_while_attaching_starts_another() {
         let marker = tempfile::tempdir().unwrap();
         let marker = marker.path().join("exited");
-        let (manager, _home, workspace) = manager_with_env(
-            50,
-            &[
-                ("FAKE_RUNTIME_EXIT_ON_SWITCH_ONCE", marker.to_str().unwrap()),
-                ("FAKE_RUNTIME_START_DELAY_MS", "300"),
-            ],
-        );
+        let (manager, _home, workspace) =
+            manager_with_env(50, &[("FAKE_RUNTIME_EXIT_ON_SWITCH_ONCE", marker.to_str().unwrap()), ("FAKE_RUNTIME_START_DELAY_MS", "300")]);
         // Taken while still starting.
         let pool = manager.enable_warm_runtime().expect("warm pool");
         assert_eq!(pool.status()["state"], "starting");
@@ -7658,8 +6489,7 @@ mod session_tests {
         wait_until(|| marker.exists()).await;
         wait_status(&session, Status::Idle).await;
         session.send("old", "hello").unwrap();
-        wait_until(|| conversation(&session).last().map(String::as_str) == Some("assistant:hello"))
-            .await;
+        wait_until(|| conversation(&session).last().map(String::as_str) == Some("assistant:hello")).await;
         manager.stop_all();
     }
 
@@ -7680,17 +6510,9 @@ mod session_tests {
         assert_eq!(pool.status()["attaching"], 1, "{}", pool.status());
         assert_eq!(pool.status()["state"], "starting", "{}", pool.status());
         let settled = pool.wait_settled(Duration::from_secs(10)).await;
-        let settled = if settled["state"] == "starting" {
-            pool.wait_settled(Duration::from_secs(10)).await
-        } else {
-            settled
-        };
+        let settled = if settled["state"] == "starting" { pool.wait_settled(Duration::from_secs(10)).await } else { settled };
         assert_eq!(settled["state"], "ready", "{settled}");
-        assert_ne!(
-            settled["pid"].as_u64().map(|pid| pid as u32),
-            session.runtime_pid(),
-            "{settled}"
-        );
+        assert_ne!(settled["pid"].as_u64().map(|pid| pid as u32), session.runtime_pid(), "{settled}");
         manager.stop_all();
     }
 
@@ -7714,13 +6536,8 @@ mod session_tests {
 
     #[tokio::test]
     async fn a_warm_runtime_that_exits_is_reported_and_sessions_still_start() {
-        let (manager, _home, workspace) = manager_with_env(
-            50,
-            &[
-                ("FAKE_RUNTIME_EXIT_ON_START_MS", "5"),
-                ("FAKE_RUNTIME_START_DELAY_MS", "50"),
-            ],
-        );
+        let (manager, _home, workspace) =
+            manager_with_env(50, &[("FAKE_RUNTIME_EXIT_ON_START_MS", "5"), ("FAKE_RUNTIME_START_DELAY_MS", "50")]);
         let pool = manager.enable_warm_runtime().expect("warm pool");
         let first = pool.wait_settled(Duration::from_secs(10)).await;
         let dead = first["pid"].as_u64();
@@ -7740,10 +6557,7 @@ mod session_tests {
         let status = pool.status();
         assert_eq!(status["state"], "failed", "{status}");
         assert!(status["pid"].is_null(), "{status}");
-        assert!(
-            status["error"].as_str().unwrap().contains("exited"),
-            "{status}"
-        );
+        assert!(status["error"].as_str().unwrap().contains("exited"), "{status}");
         manager.stop_all();
         let _ = workspace;
     }
@@ -7816,11 +6630,7 @@ mod session_tests {
                 let _entered = handle.enter();
                 let mut seen = Vec::new();
                 for _ in 0..20 {
-                    if n % 2 == 0 {
-                        pool.aim(&folder)
-                    } else {
-                        pool.fill()
-                    }
+                    if n % 2 == 0 { pool.aim(&folder) } else { pool.fill() }
                     seen.push(pool.status());
                 }
                 seen
@@ -7829,12 +6639,7 @@ mod session_tests {
         for thread in threads {
             for status in thread.join().unwrap() {
                 assert_ne!(status["state"], "off", "{status}");
-                let starting = status["slots"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .filter(|slot| slot["ready"] == false)
-                    .count();
+                let starting = status["slots"].as_array().unwrap().iter().filter(|slot| slot["ready"] == false).count();
                 assert!(starting <= 1, "{status}");
             }
         }
@@ -7858,9 +6663,7 @@ mod session_tests {
                 .as_array()
                 .unwrap()
                 .iter()
-                .filter(|slot| {
-                    slot["ready"] == true && slot["workspace"] == folder.to_string_lossy().as_ref()
-                })
+                .filter(|slot| slot["ready"] == true && slot["workspace"] == folder.to_string_lossy().as_ref())
                 .count()
         };
         let deadline = Instant::now() + Duration::from_secs(20);
@@ -7871,9 +6674,7 @@ mod session_tests {
         assert_eq!(count(&b), 3, "{}", pool.status());
         assert_eq!(count(&a), 1, "{}", pool.status());
         // A session in the older folder gets that folder's runtime.
-        let session = manager
-            .create_pending(a.to_str().unwrap(), None, None)
-            .unwrap();
+        let session = manager.create_pending(a.to_str().unwrap(), None, None).unwrap();
         session.attach_early();
         wait_model_state(&session, "ready").await;
         session.send("in-a", "hello").unwrap();
@@ -7916,11 +6717,7 @@ mod session_tests {
             .unwrap();
         wait_status(&session, Status::Idle).await;
         let next = pool.wait_settled(Duration::from_secs(10)).await;
-        assert_eq!(
-            next["workspace"],
-            spelled.to_string_lossy().as_ref(),
-            "{next}"
-        );
+        assert_eq!(next["workspace"], spelled.to_string_lossy().as_ref(), "{next}");
         manager.stop_all();
     }
 
@@ -7932,11 +6729,7 @@ mod session_tests {
         let directory = manager.runtime_home().join("state").join("sessions");
         std::fs::create_dir_all(&directory).unwrap();
         let cwd = workspace.path().to_string_lossy().replace('\\', "/");
-        std::fs::write(
-            directory.join("blank.jsonl"),
-            format!("{{\"type\":\"session\",\"cwd\":\"{cwd}\"}}\n"),
-        )
-        .unwrap();
+        std::fs::write(directory.join("blank.jsonl"), format!("{{\"type\":\"session\",\"cwd\":\"{cwd}\"}}\n")).unwrap();
         std::fs::write(
             directory.join("used.jsonl"),
             format!("{{\"type\":\"session\",\"cwd\":\"{cwd}\"}}\n{{\"type\":\"message\",\"message\":{{\"role\":\"user\",\"content\":\"hi\"}}}}\n"),
@@ -7944,10 +6737,7 @@ mod session_tests {
         .unwrap();
         let listed = manager.persisted(None, true);
         assert_eq!(listed.len(), 1, "{listed:?}");
-        assert!(listed[0]["sessionPath"]
-            .as_str()
-            .unwrap()
-            .ends_with("used.jsonl"));
+        assert!(listed[0]["sessionPath"].as_str().unwrap().ends_with("used.jsonl"));
         assert!(listed[0].get("blank").is_none());
     }
 
@@ -7966,14 +6756,7 @@ mod session_tests {
             json!({ "type": "message", "message": { "role": "toolResult", "toolCallId": "call-1", "toolName": "ls", "content": [{ "type": "text", "text": "a.txt" }], "isError": false } }),
             json!({ "type": "message", "message": { "role": "assistant", "content": [{ "type": "text", "text": "One file." }] } }),
         ];
-        std::fs::write(
-            &file,
-            lines
-                .iter()
-                .map(|line| format!("{line}\n"))
-                .collect::<String>(),
-        )
-        .unwrap();
+        std::fs::write(&file, lines.iter().map(|line| format!("{line}\n")).collect::<String>()).unwrap();
         let session = manager
             .create(
                 shown.path().to_str().unwrap(),
@@ -7984,16 +6767,9 @@ mod session_tests {
         let history = session.history(50, None);
         let rows = history["messages"].as_array().unwrap();
         assert_eq!(rows.len(), 3, "{history}");
-        let texts: Vec<&str> = rows
-            .iter()
-            .rev()
-            .filter_map(|row| row["text"].as_str())
-            .collect();
+        let texts: Vec<&str> = rows.iter().rev().filter_map(|row| row["text"].as_str()).collect();
         assert_eq!(texts, vec!["list the files", "", "One file."]);
-        let call = rows
-            .iter()
-            .find(|row| row["blocks"][0]["type"] == "toolCall")
-            .unwrap();
+        let call = rows.iter().find(|row| row["blocks"][0]["type"] == "toolCall").unwrap();
         assert_eq!(call["blocks"][1]["type"], "toolResult", "{call}");
         assert_eq!(call["blocks"][1]["result"]["content"][0]["text"], "a.txt");
         // The transcript's own last reply says how its last run ended (#214).
@@ -8005,13 +6781,7 @@ mod session_tests {
             std::fs::canonicalize(own.path()).unwrap(),
         );
         wait_status(&session, Status::Idle).await;
-        assert_eq!(
-            session.history(50, None)["messages"]
-                .as_array()
-                .unwrap()
-                .len(),
-            3
-        );
+        assert_eq!(session.history(50, None)["messages"].as_array().unwrap().len(), 3);
         manager.stop_all();
     }
 
@@ -8026,20 +6796,9 @@ mod session_tests {
             json!({ "type": "message", "message": { "role": "user", "content": [{ "type": "text", "text": "build it" }] } }),
             json!({ "type": "message", "message": { "role": "assistant", "content": [{ "type": "thinking", "thinking": "plan" }, { "type": "toolCall", "id": "call-9", "name": "bash", "arguments": {} }], "stopReason": "toolUse" } }),
         ];
-        std::fs::write(
-            &file,
-            lines
-                .iter()
-                .map(|line| format!("{line}\n"))
-                .collect::<String>(),
-        )
-        .unwrap();
+        std::fs::write(&file, lines.iter().map(|line| format!("{line}\n")).collect::<String>()).unwrap();
         let session = manager
-            .create(
-                shown.path().to_str().unwrap(),
-                Some(file.to_string_lossy().into_owned()),
-                None,
-            )
+            .create(shown.path().to_str().unwrap(), Some(file.to_string_lossy().into_owned()), None)
             .unwrap();
         let history = session.history(50, None);
         let reply = history["messages"]
@@ -8051,10 +6810,7 @@ mod session_tests {
             .clone();
         let blocks = reply["blocks"].as_array().unwrap();
         assert_eq!(blocks[0]["type"], "thinking", "{reply}");
-        let result = blocks
-            .iter()
-            .find(|block| block["type"] == "toolResult")
-            .unwrap();
+        let result = blocks.iter().find(|block| block["type"] == "toolResult").unwrap();
         assert_eq!(result["toolCallId"], "call-9");
         assert_eq!(result["interrupted"], true);
         assert_eq!(result["ok"], false);
@@ -8075,26 +6831,11 @@ mod session_tests {
             json!({ "type": "session", "version": 3, "id": "waiting", "timestamp": "2026-01-01T00:00:00Z", "cwd": own.path().to_string_lossy() }),
             json!({ "type": "message", "message": { "role": "user", "content": [{ "type": "text", "text": "answer me" }] } }),
         ];
-        std::fs::write(
-            &file,
-            lines
-                .iter()
-                .map(|line| format!("{line}\n"))
-                .collect::<String>(),
-        )
-        .unwrap();
+        std::fs::write(&file, lines.iter().map(|line| format!("{line}\n")).collect::<String>()).unwrap();
         let session = manager
-            .create(
-                shown.path().to_str().unwrap(),
-                Some(file.to_string_lossy().into_owned()),
-                None,
-            )
+            .create(shown.path().to_str().unwrap(), Some(file.to_string_lossy().into_owned()), None)
             .unwrap();
-        assert!(
-            session.summary()["lastRun"].is_null(),
-            "{}",
-            session.summary()
-        );
+        assert!(session.summary()["lastRun"].is_null(), "{}", session.summary());
         manager.stop_all();
     }
 
@@ -8109,9 +6850,7 @@ mod session_tests {
         std::fs::create_dir_all(&directory).unwrap();
         let file = directory.join("long.jsonl");
         let turns = 130usize;
-        let mut lines = vec![
-            json!({ "type": "session", "version": 3, "id": "long", "timestamp": "2026-01-01T00:00:00Z", "cwd": workspace.path().to_string_lossy() }),
-        ];
+        let mut lines = vec![json!({ "type": "session", "version": 3, "id": "long", "timestamp": "2026-01-01T00:00:00Z", "cwd": workspace.path().to_string_lossy() })];
         for turn in 1..=turns {
             let call = format!("call-{turn}");
             lines.push(json!({ "type": "message", "message": { "role": "user", "content": [{ "type": "text", "text": format!("question {turn}") }] } }));
@@ -8119,20 +6858,9 @@ mod session_tests {
             lines.push(json!({ "type": "message", "message": { "role": "toolResult", "toolCallId": call, "toolName": "ls", "content": [{ "type": "text", "text": "a.txt" }], "isError": false } }));
             lines.push(json!({ "type": "message", "message": { "role": "assistant", "content": [{ "type": "text", "text": format!("answer {turn}") }], "stopReason": "stop" } }));
         }
-        std::fs::write(
-            &file,
-            lines
-                .iter()
-                .map(|line| format!("{line}\n"))
-                .collect::<String>(),
-        )
-        .unwrap();
+        std::fs::write(&file, lines.iter().map(|line| format!("{line}\n")).collect::<String>()).unwrap();
         let session = manager
-            .create(
-                workspace.path().to_str().unwrap(),
-                Some(file.to_string_lossy().into_owned()),
-                None,
-            )
+            .create(workspace.path().to_str().unwrap(), Some(file.to_string_lossy().into_owned()), None)
             .unwrap();
 
         let mut rows: Vec<Value> = Vec::new();
@@ -8151,15 +6879,8 @@ mod session_tests {
             assert!(pages < 10, "paging did not end");
         }
         assert_eq!(rows.len(), turns * 3, "every saved row is reachable");
-        let cursors: Vec<u64> = rows
-            .iter()
-            .map(|row| row["cursor"].as_u64().unwrap())
-            .collect();
-        assert_eq!(
-            cursors,
-            (1..=(turns as u64 * 3)).collect::<Vec<_>>(),
-            "no gap or repeat at page boundaries"
-        );
+        let cursors: Vec<u64> = rows.iter().map(|row| row["cursor"].as_u64().unwrap()).collect();
+        assert_eq!(cursors, (1..=(turns as u64 * 3)).collect::<Vec<_>>(), "no gap or repeat at page boundaries");
         for (at, row) in rows.iter().enumerate() {
             assert_eq!(row["turn"].as_u64(), Some((at / 3 + 1) as u64), "{row}");
         }
@@ -8173,23 +6894,13 @@ mod session_tests {
             .skip(1)
             .map(|line| serde_json::from_str(line).unwrap())
             .collect();
-        let roles: Vec<&str> = copied
-            .iter()
-            .filter_map(|entry| entry["message"]["role"].as_str())
-            .collect();
+        let roles: Vec<&str> = copied.iter().filter_map(|entry| entry["message"]["role"].as_str()).collect();
         assert_eq!(roles, vec!["user", "assistant", "toolResult", "assistant"]);
         assert_eq!(copied[3]["message"]["content"][0]["text"], "answer 1");
-        let last = manager
-            .branch_session(file.to_str().unwrap(), turns)
-            .unwrap();
-        assert_eq!(
-            std::fs::read_to_string(&last).unwrap().lines().count(),
-            lines.len()
-        );
+        let last = manager.branch_session(file.to_str().unwrap(), turns).unwrap();
+        assert_eq!(std::fs::read_to_string(&last).unwrap().lines().count(), lines.len());
         assert!(manager.branch_session(file.to_str().unwrap(), 0).is_err());
-        assert!(manager
-            .branch_session(file.to_str().unwrap(), turns + 1)
-            .is_err());
+        assert!(manager.branch_session(file.to_str().unwrap(), turns + 1).is_err());
         manager.stop_all();
     }
 
@@ -8225,11 +6936,7 @@ mod session_tests {
             }
         }
         assert_eq!(all.len(), 520);
-        assert_eq!(
-            turns,
-            vec![80, 30, 0],
-            "the newest page starts in turn 81, the next in turn 31"
-        );
+        assert_eq!(turns, vec![80, 30, 0], "the newest page starts in turn 81, the next in turn 31");
         assert_eq!(all[0]["content"][0]["text"], "q1");
         assert_eq!(all[519]["content"][0]["text"], "a130");
         manager.stop_all();
@@ -8249,9 +6956,7 @@ mod session_tests {
             json!({ "type": "message", "message": { "role": "user", "content": [{ "type": "text", "text": "newest" }] } }).to_string(),
         ];
         std::fs::write(&file, lines.join("\n") + "\n").unwrap();
-        let page = manager
-            .messages(&file.to_string_lossy(), Some(1), None)
-            .unwrap();
+        let page = manager.messages(&file.to_string_lossy(), Some(1), None).unwrap();
         assert_eq!(page["messages"][0]["content"][0]["text"], "newest");
         assert_eq!(page["turn"], 1);
         assert_eq!(page["nextBefore"], 1);
@@ -8292,29 +6997,17 @@ mod session_tests {
         std::fs::write(&first, format!("{header}\n")).unwrap();
         std::fs::write(&copy, format!("{header}\n")).unwrap();
         let open = manager
-            .create(
-                workspace.path().to_str().unwrap(),
-                Some(first.to_string_lossy().into_owned()),
-                None,
-            )
+            .create(workspace.path().to_str().unwrap(), Some(first.to_string_lossy().into_owned()), None)
             .unwrap();
         wait_status(&open, Status::Idle).await;
         let error = manager
-            .create(
-                workspace.path().to_str().unwrap(),
-                Some(copy.to_string_lossy().into_owned()),
-                None,
-            )
+            .create(workspace.path().to_str().unwrap(), Some(copy.to_string_lossy().into_owned()), None)
             .err()
             .expect("a second owner is refused");
         assert_eq!(error.code, "session-open-elsewhere");
         // The same file again is the same session, not a conflict.
         let again = manager
-            .create(
-                workspace.path().to_str().unwrap(),
-                Some(first.to_string_lossy().into_owned()),
-                None,
-            )
+            .create(workspace.path().to_str().unwrap(), Some(first.to_string_lossy().into_owned()), None)
             .unwrap();
         assert_eq!(again.id, open.id);
         manager.stop_all();
@@ -8329,21 +7022,15 @@ mod session_tests {
         // The first is ready, then the spare starts and becomes ready. Aimed at a folder the
         // pool keeps filling up to its capacity, and a fast runtime can pass two between two
         // polls, so the test waits for at least two rather than for exactly two.
-        let warm =
-            |pool: &crate::runtime::warm::WarmPool| pool.status()["warm"].as_u64().unwrap_or(0);
+        let warm = |pool: &crate::runtime::warm::WarmPool| pool.status()["warm"].as_u64().unwrap_or(0);
         let deadline = Instant::now() + Duration::from_secs(10);
-        while !(warm(&pool) >= 2 && pool.status()["state"] == "ready") && Instant::now() < deadline
-        {
+        while !(warm(&pool) >= 2 && pool.status()["state"] == "ready") && Instant::now() < deadline {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         assert!(warm(&pool) >= 2, "{}", pool.status());
-        let first = manager
-            .create_pending(workspace.path().to_str().unwrap(), None, Some("a".into()))
-            .unwrap();
+        let first = manager.create_pending(workspace.path().to_str().unwrap(), None, Some("a".into())).unwrap();
         first.attach_early();
-        let second = manager
-            .create_pending(workspace.path().to_str().unwrap(), None, Some("b".into()))
-            .unwrap();
+        let second = manager.create_pending(workspace.path().to_str().unwrap(), None, Some("b".into())).unwrap();
         second.attach_early();
         assert_ne!(first.runtime_pid(), second.runtime_pid());
         wait_model_state(&first, "ready").await;
@@ -8401,9 +7088,11 @@ mod session_tests {
         )
         .unwrap();
         let path = file.to_string_lossy().replace('\\', "/");
-        let encoded =
-            percent_encoding::utf8_percent_encode(&path, percent_encoding::NON_ALPHANUMERIC)
-                .to_string();
+        let encoded = percent_encoding::utf8_percent_encode(
+            &path,
+            percent_encoding::NON_ALPHANUMERIC,
+        )
+        .to_string();
         let app = app(manager);
         let response = call(
             app,
@@ -8428,10 +7117,7 @@ mod session_tests {
             }
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
-        panic!(
-            "model was {}, expected {expected}",
-            session.summary()["model"]
-        );
+        panic!("model was {}, expected {expected}", session.summary()["model"]);
     }
 
     async fn wait_status(session: &crate::session::Session, expected: Status) {
@@ -8793,26 +7479,11 @@ mod session_tests {
         let marks: Vec<String> = log
             .lines()
             .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-            .filter(|line| {
-                line["event"] == "timing" && line["fields"]["clientMessageId"] == "timed"
-            })
-            .map(|line| {
-                line["fields"]["mark"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .to_string()
-            })
+            .filter(|line| line["event"] == "timing" && line["fields"]["clientMessageId"] == "timed")
+            .map(|line| line["fields"]["mark"].as_str().unwrap_or_default().to_string())
             .collect();
-        for expected in [
-            "message.accepted",
-            "turn.start",
-            "message.first_output",
-            "turn.end",
-        ] {
-            assert!(
-                marks.iter().any(|mark| mark == expected),
-                "{expected} missing from {marks:?}"
-            );
+        for expected in ["message.accepted", "turn.start", "message.first_output", "turn.end"] {
+            assert!(marks.iter().any(|mark| mark == expected), "{expected} missing from {marks:?}");
         }
         assert!(!log.contains("secret words"), "timing must not log content");
     }
@@ -8820,12 +7491,8 @@ mod session_tests {
     #[tokio::test]
     async fn content_streams_only_to_the_viewer_and_state_to_everyone() {
         let (manager, _home, workspace) = manager(50);
-        let shown = manager
-            .create(workspace.path().to_str().unwrap(), None, None)
-            .unwrap();
-        let other = manager
-            .create(workspace.path().to_str().unwrap(), None, None)
-            .unwrap();
+        let shown = manager.create(workspace.path().to_str().unwrap(), None, None).unwrap();
+        let other = manager.create(workspace.path().to_str().unwrap(), None, None).unwrap();
         let _stream = manager.connect_client("window");
         manager.hold("window", &shown.id);
         let event = |session: &str, name: &str| crate::events::HubEvent {
@@ -8835,57 +7502,20 @@ mod session_tests {
             event: name.to_string(),
             data: json!({}),
         };
-        assert!(!super::withheld(
-            &manager,
-            Some("window"),
-            &event(&shown.id, "message.delta")
-        ));
-        assert!(super::withheld(
-            &manager,
-            Some("window"),
-            &event(&other.id, "message.delta")
-        ));
-        assert!(super::withheld(
-            &manager,
-            Some("window"),
-            &event(&other.id, "tool.update")
-        ));
-        for state in [
-            "turn.start",
-            "turn.end",
-            "session.status",
-            "session.updated",
-            "message.accepted",
-        ] {
-            assert!(
-                !super::withheld(&manager, Some("window"), &event(&other.id, state)),
-                "{state}"
-            );
+        assert!(!super::withheld(&manager, Some("window"), &event(&shown.id, "message.delta")));
+        assert!(super::withheld(&manager, Some("window"), &event(&other.id, "message.delta")));
+        assert!(super::withheld(&manager, Some("window"), &event(&other.id, "tool.update")));
+        for state in ["turn.start", "turn.end", "session.status", "session.updated", "message.accepted"] {
+            assert!(!super::withheld(&manager, Some("window"), &event(&other.id, state)), "{state}");
         }
         // A client that never opened a session sees state only; an anonymous stream sees everything.
         let _quiet = manager.connect_client("quiet");
-        assert!(super::withheld(
-            &manager,
-            Some("quiet"),
-            &event(&shown.id, "message.delta")
-        ));
-        assert!(!super::withheld(
-            &manager,
-            None,
-            &event(&other.id, "message.delta")
-        ));
+        assert!(super::withheld(&manager, Some("quiet"), &event(&shown.id, "message.delta")));
+        assert!(!super::withheld(&manager, None, &event(&other.id, "message.delta")));
         // Viewing another session moves the content with it.
         manager.hold("window", &other.id);
-        assert!(super::withheld(
-            &manager,
-            Some("window"),
-            &event(&shown.id, "message.delta")
-        ));
-        assert!(!super::withheld(
-            &manager,
-            Some("window"),
-            &event(&other.id, "message.delta")
-        ));
+        assert!(super::withheld(&manager, Some("window"), &event(&shown.id, "message.delta")));
+        assert!(!super::withheld(&manager, Some("window"), &event(&other.id, "message.delta")));
     }
 
     #[tokio::test]
@@ -8896,11 +7526,7 @@ mod session_tests {
         let session = manager.create(path, None, None).unwrap();
         wait_status(&session, Status::Idle).await;
         let app = app(manager);
-        let stats = |id: &str| {
-            request(Method::GET, &format!("/v1/sessions/{id}/stats"))
-                .body(Body::empty())
-                .unwrap()
-        };
+        let stats = |id: &str| request(Method::GET, &format!("/v1/sessions/{id}/stats")).body(Body::empty()).unwrap();
         let (status, _, body) = call(app.clone(), stats(&pending.id)).await;
         assert_eq!(status, StatusCode::OK, "{body}");
         assert!(body.contains("\"stats\":null"), "{body}");
@@ -8915,13 +7541,10 @@ mod session_tests {
         assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
         let (status, _, _) = call(
             app,
-            request(
-                Method::POST,
-                &format!("/v1/sessions/{}/command", session.id),
-            )
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(json!({ "type": "get_state" }).to_string()))
-            .unwrap(),
+            request(Method::POST, &format!("/v1/sessions/{}/command", session.id))
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(json!({ "type": "get_state" }).to_string()))
+                .unwrap(),
         )
         .await;
         assert_ne!(status, StatusCode::OK, "raw runtime commands are gone");
@@ -8934,9 +7557,7 @@ mod session_tests {
             .create_pending(workspace.path().to_str().unwrap(), None, None)
             .unwrap();
         assert!(!pending.has_runtime());
-        let started = manager
-            .create(workspace.path().to_str().unwrap(), None, None)
-            .unwrap();
+        let started = manager.create(workspace.path().to_str().unwrap(), None, None).unwrap();
         wait_status(&started, Status::Idle).await;
         assert!(started.has_runtime());
     }
@@ -9095,12 +7716,15 @@ mod session_tests {
 
         let send = call(
             app.clone(),
-            request(Method::POST, &format!("/v1/sessions/{session_id}/messages"))
-                .header(header::CONTENT_TYPE, "application/json")
-                .body(Body::from(
-                    json!({ "clientMessageId": "http-1", "text": "hello" }).to_string(),
-                ))
-                .unwrap(),
+            request(
+                Method::POST,
+                &format!("/v1/sessions/{session_id}/messages"),
+            )
+            .header(header::CONTENT_TYPE, "application/json")
+            .body(Body::from(
+                json!({ "clientMessageId": "http-1", "text": "hello" }).to_string(),
+            ))
+            .unwrap(),
         )
         .await;
         assert_eq!(send.0, StatusCode::ACCEPTED, "{}", send.2);
@@ -9142,7 +7766,8 @@ mod session_tests {
             .unwrap();
         wait_status(&session, Status::Idle).await;
         let app = app(manager.clone());
-        let (mut rx, reader) = subscribe_as(app.clone(), &session.id, "viewer", "view").await;
+        let (mut rx, reader) =
+            subscribe_as(app.clone(), &session.id, "viewer", "view").await;
         tokio::time::sleep(Duration::from_millis(100)).await;
 
         session.send("client-1", "go").unwrap();
@@ -9280,10 +7905,7 @@ mod session_tests {
 
         drop(reconnected);
         manager.reap_idle(IdleLimits::all(Duration::ZERO));
-        assert!(
-            manager.get(&second.id).is_none(),
-            "a closed stream holds nothing"
-        );
+        assert!(manager.get(&second.id).is_none(), "a closed stream holds nothing");
     }
 
     #[tokio::test]
@@ -9307,14 +7929,8 @@ mod session_tests {
             released_hold: Duration::from_secs(3600),
         };
         manager.reap_idle(limits);
-        assert!(
-            manager.get(&shown.id).is_some(),
-            "the shown session is kept while its client reconnects"
-        );
-        assert!(
-            manager.get(&left.id).is_none(),
-            "other idle sessions are still reaped"
-        );
+        assert!(manager.get(&shown.id).is_some(), "the shown session is kept while its client reconnects");
+        assert!(manager.get(&left.id).is_none(), "other idle sessions are still reaped");
 
         // The reconnected client keeps it as before.
         let _reconnected = manager.connect_client("desktop");
@@ -9675,10 +8291,7 @@ mod session_tests {
         wait_status(&session, Status::Idle).await;
 
         let models = session
-            .request(
-                json!({ "type": "get_available_models" }),
-                Duration::from_secs(5),
-            )
+            .request(json!({ "type": "get_available_models" }), Duration::from_secs(5))
             .await
             .unwrap();
         assert_eq!(models["models"].as_array().unwrap().len(), 2);
@@ -9770,16 +8383,9 @@ mod session_tests {
         assert_eq!(attachment["mimeType"], "image/png");
         // Where the host keeps the file is not part of history (web clients read it).
         assert!(attachment.get("path").is_none(), "{attachment}");
-        assert!(
-            !history.to_string().contains("attachments\\att-")
-                && !history.to_string().contains("attachments/att-"),
-            "{history}"
-        );
+        assert!(!history.to_string().contains("attachments\\att-") && !history.to_string().contains("attachments/att-"), "{history}");
         let id = attachment["id"].as_str().unwrap();
-        assert_eq!(
-            session.attachment(id).unwrap(),
-            ("image/png".to_string(), "AAEC".to_string())
-        );
+        assert_eq!(session.attachment(id).unwrap(), ("image/png".to_string(), "AAEC".to_string()));
     }
 
     /// Issue #119: a message's images stay in the transcript a client rebuilds
@@ -9797,17 +8403,9 @@ mod session_tests {
             { "type": "image", "mimeType": "image/png", "data": "AAEC" },
         ] } });
         let file = workspace.path().join("saved.jsonl");
-        std::fs::write(
-            &file,
-            format!("{header}\n{with_text}\n{reply}\n{image_only}\n"),
-        )
-        .unwrap();
+        std::fs::write(&file, format!("{header}\n{with_text}\n{reply}\n{image_only}\n")).unwrap();
         let session = manager
-            .create(
-                workspace.path().to_str().unwrap(),
-                Some(file.to_string_lossy().into_owned()),
-                None,
-            )
+            .create(workspace.path().to_str().unwrap(), Some(file.to_string_lossy().into_owned()), None)
             .unwrap();
         wait_status(&session, Status::Idle).await;
 
@@ -9830,10 +8428,7 @@ mod session_tests {
         assert_eq!(saved[0]["attachments"][0]["bytes"], 4);
         assert_eq!(saved[1]["text"], "");
         assert_eq!(saved[1]["attachments"][0]["mimeType"], "image/png");
-        assert!(
-            !history.to_string().contains("UklGRg=="),
-            "history carries no image data: {history}"
-        );
+        assert!(!history.to_string().contains("UklGRg=="), "history carries no image data: {history}");
 
         // A message sent now, with an image, next to those from the file.
         session
@@ -9841,11 +8436,7 @@ mod session_tests {
                 "live-image",
                 "and this one?",
                 None,
-                &[Attachment {
-                    name: "pixel.gif".into(),
-                    mime_type: "image/gif".into(),
-                    data: "R0lG".into(),
-                }],
+                &[Attachment { name: "pixel.gif".into(), mime_type: "image/gif".into(), data: "R0lG".into() }],
             )
             .unwrap();
         wait_status(&session, Status::Idle).await;
@@ -9856,13 +8447,7 @@ mod session_tests {
         let fetch = |id: &str| {
             let app = app.clone();
             let path = format!("/v1/sessions/{}/attachments/{}", session.id, id);
-            async move {
-                call(
-                    app,
-                    request(Method::GET, &path).body(Body::empty()).unwrap(),
-                )
-                .await
-            }
+            async move { call(app, request(Method::GET, &path).body(Body::empty()).unwrap()).await }
         };
         for (row, mime_type, data) in [
             (&saved[0], "image/webp", "UklGRg=="),
@@ -9882,10 +8467,7 @@ mod session_tests {
         // The file read again (as on reload): same ids, still served.
         session.open_saved_history();
         let again = users(&session.history(50, None));
-        assert_eq!(
-            again[0]["attachments"][0]["id"],
-            saved[0]["attachments"][0]["id"]
-        );
+        assert_eq!(again[0]["attachments"][0]["id"], saved[0]["attachments"][0]["id"]);
         let (status, _, _) = fetch(saved[1]["attachments"][0]["id"].as_str().unwrap()).await;
         assert_eq!(status, StatusCode::OK);
     }
@@ -9942,32 +8524,20 @@ mod session_tests {
         let directory = state.join("sessions");
         std::fs::create_dir_all(&directory).unwrap();
         let path = directory.join("pinned.jsonl");
-        std::fs::write(
-            &path,
-            format!(
-                "{}\n",
-                json!({ "type": "session", "version": 3, "id": "p", "cwd": "C:/work" })
-            ),
-        )
-        .unwrap();
+        std::fs::write(&path, format!("{}\n", json!({ "type": "session", "version": 3, "id": "p", "cwd": "C:/work" }))).unwrap();
         let canonical = path.canonicalize().unwrap().to_string_lossy().into_owned();
         // The app (1.0.x, still on the stable channel) keys entries by
         // `fs::canonicalize`, which on Windows starts with `\\?\`.
         let legacy = format!("\\\\?\\{}", canonical.trim_start_matches("\\\\?\\"));
         std::fs::write(
             state.join("session-preferences.json"),
-            json!({ legacy.clone(): { "pinned": true, "archived": false, "title": "Kept" } })
-                .to_string(),
+            json!({ legacy.clone(): { "pinned": true, "archived": false, "title": "Kept" } }).to_string(),
         )
         .unwrap();
-        let updated = manager
-            .update_session(&canonical, None, Some(true), None)
-            .unwrap();
+        let updated = manager.update_session(&canonical, None, Some(true), None).unwrap();
         assert_eq!(updated["pinned"], true, "{updated}");
         assert_eq!(updated["title"], "Kept", "{updated}");
-        let stored: Value =
-            serde_json::from_slice(&std::fs::read(state.join("session-preferences.json")).unwrap())
-                .unwrap();
+        let stored: Value = serde_json::from_slice(&std::fs::read(state.join("session-preferences.json")).unwrap()).unwrap();
         let keys: Vec<&String> = stored.as_object().unwrap().keys().collect();
         assert_eq!(keys, vec![&legacy], "{stored}");
         assert_eq!(stored[&legacy]["archived"], true, "{stored}");
@@ -10004,3 +8574,22 @@ mod session_tests {
         assert_eq!(reports[0]["kind"], "work");
     }
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+

@@ -46,10 +46,7 @@ fn http(url: &str, limit: u64) -> Result<Vec<u8>, String> {
         .send()
         .map_err(|error| format!("Could not download {url}: {error}"))?;
     if !response.status().is_success() {
-        return Err(format!(
-            "Download failed with HTTP {} for {url}",
-            response.status()
-        ));
+        return Err(format!("Download failed with HTTP {} for {url}", response.status()));
     }
     let mut bytes = Vec::new();
     response
@@ -73,10 +70,7 @@ fn http_stream(url: &str, limit: u64, phase: &str, progress: Progress) -> Result
         .send()
         .map_err(|error| format!("Could not download {url}: {error}"))?;
     if !response.status().is_success() {
-        return Err(format!(
-            "Download failed with HTTP {} for {url}",
-            response.status()
-        ));
+        return Err(format!("Download failed with HTTP {} for {url}", response.status()));
     }
     let total = response.content_length();
     let mut bytes = Vec::new();
@@ -98,9 +92,7 @@ fn http_stream(url: &str, limit: u64, phase: &str, progress: Progress) -> Result
         bytes.extend_from_slice(&buffer[..read]);
         if downloaded - reported >= 256 * 1024 {
             reported = downloaded;
-            progress(
-                serde_json::json!({ "phase": phase, "downloaded": downloaded, "total": total }),
-            );
+            progress(serde_json::json!({ "phase": phase, "downloaded": downloaded, "total": total }));
         }
     }
     progress(serde_json::json!({ "phase": phase, "downloaded": downloaded, "total": total }));
@@ -108,10 +100,7 @@ fn http_stream(url: &str, limit: u64, phase: &str, progress: Progress) -> Result
 }
 
 fn sha256(bytes: &[u8]) -> String {
-    Sha256::digest(bytes)
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
+    Sha256::digest(bytes).iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 fn archive_name() -> String {
@@ -186,23 +175,13 @@ fn ensure_node(managed: &Path, progress: Progress) -> Result<PathBuf, String> {
         }
         // A runtime provisioned by an older build keeps its Node; replace it so a
         // security release is not left behind. An incomplete one is replaced too.
-        std::fs::remove_dir_all(&node)
-            .map_err(|error| format!("Could not replace the old Node runtime: {error}"))?;
+        std::fs::remove_dir_all(&node).map_err(|error| format!("Could not replace the old Node runtime: {error}"))?;
     }
     let name = archive_name();
-    let shasums = http(
-        &format!("{NODE_BASE}/v{NODE_VERSION}/SHASUMS256.txt"),
-        MAX_TEXT,
-    )?;
+    let shasums = http(&format!("{NODE_BASE}/v{NODE_VERSION}/SHASUMS256.txt"), MAX_TEXT)?;
     let text = String::from_utf8(shasums).map_err(|_| "The Node checksum file is not text.")?;
-    let expected =
-        digest_for(&text, &name).ok_or("The Node checksum file does not list this build.")?;
-    let bytes = http_stream(
-        &format!("{NODE_BASE}/v{NODE_VERSION}/{name}"),
-        MAX_ARCHIVE,
-        "node",
-        progress,
-    )?;
+    let expected = digest_for(&text, &name).ok_or("The Node checksum file does not list this build.")?;
+    let bytes = http_stream(&format!("{NODE_BASE}/v{NODE_VERSION}/{name}"), MAX_ARCHIVE, "node", progress)?;
     if sha256(&bytes) != expected {
         return Err("The Node download does not match its published checksum.".into());
     }
@@ -218,16 +197,10 @@ fn ensure_node(managed: &Path, progress: Progress) -> Result<PathBuf, String> {
         .map_err(|error| error.to_string())?
         .filter_map(Result::ok)
         .map(|entry| entry.path())
-        .find(|path| {
-            path.is_dir()
-                && path
-                    .file_name()
-                    .is_some_and(|name| name.to_string_lossy().starts_with("node-v"))
-        })
+        .find(|path| path.is_dir() && path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("node-v")))
         .ok_or("The Node archive did not contain a runtime folder.")?;
     std::fs::create_dir_all(node.parent().unwrap()).map_err(|error| error.to_string())?;
-    std::fs::rename(&extracted, &node)
-        .map_err(|error| format!("Could not install Node: {error}"))?;
+    std::fs::rename(&extracted, &node).map_err(|error| format!("Could not install Node: {error}"))?;
     let _ = std::fs::remove_dir_all(&staging);
     Ok(executable)
 }
@@ -237,9 +210,7 @@ fn ensure_node(managed: &Path, progress: Progress) -> Result<PathBuf, String> {
 /// scripts it spawns, so the installer child gets the same PATH the runtime
 /// bootstrap gives a session: the bundled Node first, then the app's shims.
 fn installer_path(node: &Path, app: &Path) -> Result<std::ffi::OsString, String> {
-    let node_directory = node
-        .parent()
-        .ok_or("The Node executable has no directory.")?;
+    let node_directory = node.parent().ok_or("The Node executable has no directory.")?;
     let mut paths = vec![
         node_directory.to_path_buf(),
         app.join("node_modules").join(".bin"),
@@ -280,8 +251,7 @@ fn npm_install(node: &Path, app: &Path, progress: Progress) -> Result<(), String
     }
     std::fs::create_dir_all(app).map_err(|error| error.to_string())?;
     if !app.join("package.json").is_file() {
-        std::fs::write(app.join("package.json"), APP_MANIFEST)
-            .map_err(|error| error.to_string())?;
+        std::fs::write(app.join("package.json"), APP_MANIFEST).map_err(|error| error.to_string())?;
     }
     progress(serde_json::json!({ "phase": "packages" }));
     let path = installer_path(node, app)?;
@@ -302,12 +272,7 @@ fn npm_install(node: &Path, app: &Path, progress: Progress) -> Result<(), String
         .map_err(|_| "Could not start the package installation.".to_string())?;
     if !output.status.success() {
         let detail = String::from_utf8_lossy(&output.stderr);
-        let detail = detail
-            .lines()
-            .rev()
-            .find(|line| !line.trim().is_empty())
-            .unwrap_or("")
-            .trim();
+        let detail = detail.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or("").trim();
         return Err(if detail.is_empty() {
             "The official package could not be installed.".to_string()
         } else {
@@ -337,8 +302,7 @@ fn flatten(node_modules: &Path) -> Result<(), String> {
             if target.exists() {
                 std::fs::remove_dir_all(&target).map_err(|error| error.to_string())?;
             }
-            std::fs::rename(entry.path(), &target)
-                .map_err(|error| format!("Could not lay out the runtime packages: {error}"))?;
+            std::fs::rename(entry.path(), &target).map_err(|error| format!("Could not lay out the runtime packages: {error}"))?;
         } else if kind.is_file() && !target.exists() {
             std::fs::copy(entry.path(), &target).map_err(|error| error.to_string())?;
         }
@@ -349,8 +313,7 @@ fn flatten(node_modules: &Path) -> Result<(), String> {
 fn installed_version(app: &Path) -> Result<String, String> {
     let text = std::fs::read_to_string(app.join("node_modules/jouzu/package.json"))
         .map_err(|_| "The installed package is missing its metadata.")?;
-    let value: serde_json::Value =
-        serde_json::from_str(&text).map_err(|_| "The installed package metadata is invalid.")?;
+    let value: serde_json::Value = serde_json::from_str(&text).map_err(|_| "The installed package metadata is invalid.")?;
     value
         .get("version")
         .and_then(|item| item.as_str())
@@ -375,12 +338,7 @@ fn check_health(managed: &Path, home: &Path, node: &Path) -> Result<(), String> 
         .map_err(|_| "The installed runtime did not start.".to_string())?;
     if !output.status.success() {
         let detail = String::from_utf8_lossy(&output.stderr);
-        let detail = detail
-            .lines()
-            .rev()
-            .find(|line| !line.trim().is_empty())
-            .unwrap_or("")
-            .trim();
+        let detail = detail.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or("").trim();
         return Err(if detail.is_empty() {
             "The installed runtime did not start.".to_string()
         } else {
@@ -426,9 +384,7 @@ fn check_control(managed: &Path, home: &Path, node: &Path) -> Result<(), String>
     let value: serde_json::Value = serde_json::from_slice(&output.stdout)
         .map_err(|_| "The setup service answered in an unknown form.".to_string())?;
     if let Some(error) = value.get("error").and_then(|item| item.as_str()) {
-        return Err(format!(
-            "The installed runtime cannot read its configuration: {error}"
-        ));
+        return Err(format!("The installed runtime cannot read its configuration: {error}"));
     }
     Ok(())
 }
@@ -441,17 +397,14 @@ fn install_runtime(managed: &Path, home: &Path, progress: Progress) -> Result<St
     }
     // A previous failed attempt may have left the app directory without an entry script.
     if app.exists() {
-        std::fs::remove_dir_all(&app)
-            .map_err(|error| format!("Could not clear the previous attempt: {error}"))?;
+        std::fs::remove_dir_all(&app).map_err(|error| format!("Could not clear the previous attempt: {error}"))?;
     }
     let node = ensure_node(managed, progress)?;
     npm_install(&node, &app, progress)?;
     progress(serde_json::json!({ "phase": "verify" }));
     std::fs::write(app.join("bootstrap.mjs"), BOOTSTRAP).map_err(|error| error.to_string())?;
     let version = installed_version(&app)?;
-    if let Err(error) =
-        check_health(managed, home, &node).and_then(|_| check_control(managed, home, &node))
-    {
+    if let Err(error) = check_health(managed, home, &node).and_then(|_| check_control(managed, home, &node)) {
         let _ = std::fs::remove_dir_all(&app);
         return Err(error);
     }
@@ -462,8 +415,7 @@ fn install_runtime(managed: &Path, home: &Path, progress: Progress) -> Result<St
 /// an install made by an earlier build keeps that build's script until the host
 /// writes its own (#268: the earlier one rewrote the runtime's settings at every start).
 pub fn bootstrap_current(managed: &Path) -> bool {
-    std::fs::read(managed.join("app").join("bootstrap.mjs"))
-        .is_ok_and(|bytes| bytes == BOOTSTRAP.as_bytes())
+    std::fs::read(managed.join("app").join("bootstrap.mjs")).is_ok_and(|bytes| bytes == BOOTSTRAP.as_bytes())
 }
 
 /// Write this build's entry script over an earlier one: a new file renamed into
@@ -507,9 +459,7 @@ pub fn install(managed: &Path, home: &Path, progress: Progress) -> Result<String
             check_health(managed, home, &node).and_then(|_| check_control(managed, home, &node))?;
             let updated = installed_version(&app)?;
             if updated != JOUZU_VERSION {
-                return Err(format!(
-                    "The runtime update left version {updated}; expected {JOUZU_VERSION}."
-                ));
+                return Err(format!("The runtime update left version {updated}; expected {JOUZU_VERSION}."));
             }
             updated
         }
@@ -538,10 +488,7 @@ fn install_tools(managed: &Path, progress: Progress) -> Result<(), String> {
 /// The installed package's version, when the app is there.
 pub fn app_version(managed: &Path) -> Option<String> {
     let app = managed.join("app");
-    app.join("bootstrap.mjs")
-        .is_file()
-        .then(|| installed_version(&app).ok())
-        .flatten()
+    app.join("bootstrap.mjs").is_file().then(|| installed_version(&app).ok()).flatten()
 }
 
 /// What `node --version` prints for the managed Node, when it runs.
@@ -604,13 +551,9 @@ mod tests {
         let managed = tempfile::tempdir().unwrap();
         std::fs::create_dir_all(managed.path().join("app")).unwrap();
         std::fs::write(managed.path().join("app/bootstrap.mjs"), b"existing").unwrap();
-        let error =
-            install_runtime(managed.path(), &managed.path().join("data"), &|_| {}).unwrap_err();
+        let error = install_runtime(managed.path(), &managed.path().join("data"), &|_| {}).unwrap_err();
         assert!(error.contains("already installed"), "{error}");
-        assert_eq!(
-            std::fs::read(managed.path().join("app/bootstrap.mjs")).unwrap(),
-            b"existing"
-        );
+        assert_eq!(std::fs::read(managed.path().join("app/bootstrap.mjs")).unwrap(), b"existing");
     }
 
     /// #268: an entry script written by an earlier build is replaced by this
@@ -624,24 +567,11 @@ mod tests {
         assert!(!bootstrap_current(managed.path()));
         write_bootstrap(&app).unwrap();
         assert!(bootstrap_current(managed.path()));
-        let written = std::fs::metadata(app.join("bootstrap.mjs"))
-            .unwrap()
-            .modified()
-            .unwrap();
+        let written = std::fs::metadata(app.join("bootstrap.mjs")).unwrap().modified().unwrap();
         std::thread::sleep(Duration::from_millis(20));
         write_bootstrap(&app).unwrap();
-        assert_eq!(
-            std::fs::metadata(app.join("bootstrap.mjs"))
-                .unwrap()
-                .modified()
-                .unwrap(),
-            written
-        );
-        assert_eq!(
-            std::fs::read_dir(&app).unwrap().count(),
-            1,
-            "no staged file is left"
-        );
+        assert_eq!(std::fs::metadata(app.join("bootstrap.mjs")).unwrap().modified().unwrap(), written);
+        assert_eq!(std::fs::read_dir(&app).unwrap().count(), 1, "no staged file is left");
     }
 
     /// The real thing: Node from nodejs.org and jouzu from the official npm registry.
@@ -649,18 +579,11 @@ mod tests {
     #[ignore]
     fn installs_the_official_runtime() {
         let managed = tempfile::tempdir().unwrap();
-        let version =
-            install_runtime(managed.path(), &managed.path().join("data"), &|_| {}).unwrap();
+        let version = install_runtime(managed.path(), &managed.path().join("data"), &|_| {}).unwrap();
         assert!(node_executable(managed.path()).is_file());
         assert!(managed.path().join("app/bootstrap.mjs").is_file());
-        assert!(managed
-            .path()
-            .join("app/node_modules/jouzu/package.json")
-            .is_file());
-        assert!(
-            !version.is_empty(),
-            "the installed package version is reported"
-        );
+        assert!(managed.path().join("app/node_modules/jouzu/package.json").is_file());
+        assert!(!version.is_empty(), "the installed package version is reported");
     }
 
     /// The stable release exam (#86) needs the official runtime in a folder of its
@@ -679,3 +602,5 @@ mod tests {
         assert!(managed.join("app/bootstrap.mjs").is_file());
     }
 }
+
+

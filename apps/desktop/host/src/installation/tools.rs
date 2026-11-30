@@ -24,27 +24,9 @@ const TERMINAL: &str = "terminal-environment.ps1";
 /// helper rewritten under it.
 #[cfg(windows)]
 const SCRIPTS: [(&str, &str); 3] = [
-    (
-        GIT,
-        include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../packaging/desktop/git-environment.ps1"
-        )),
-    ),
-    (
-        "extract-portable-git.ps1",
-        include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../packaging/desktop/extract-portable-git.ps1"
-        )),
-    ),
-    (
-        TERMINAL,
-        include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../packaging/desktop/terminal-environment.ps1"
-        )),
-    ),
+    (GIT, include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../packaging/desktop/git-environment.ps1"))),
+    ("extract-portable-git.ps1", include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../packaging/desktop/extract-portable-git.ps1"))),
+    (TERMINAL, include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../packaging/desktop/terminal-environment.ps1"))),
 ];
 
 /// Jouzu's own Git Bash, not just its folder: a reinstall over an older version
@@ -77,13 +59,7 @@ fn run(managed: &Path, script: &str, arguments: &[&str]) -> Result<Output, Strin
     // PowerShell 7 carries a module path where its Security module fails to load.
     command.env_remove("PSModulePath");
     command
-        .args([
-            "-NoProfile",
-            "-NonInteractive",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-File",
-        ])
+        .args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"])
         .arg(directory.join(script))
         .arg("-InstallRoot")
         .arg(managed)
@@ -92,9 +68,7 @@ fn run(managed: &Path, script: &str, arguments: &[&str]) -> Result<Output, Strin
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x0800_0000);
     }
-    command
-        .output()
-        .map_err(|_| "Cannot run a desktop helper".to_string())
+    command.output().map_err(|_| "Cannot run a desktop helper".to_string())
 }
 
 /// PowerShell puts the message the script printed first, and its own frames after it.
@@ -130,19 +104,13 @@ fn printed_path(output: &Output, message: &str) -> Result<PathBuf, String> {
 /// the pinned git-for-windows release, verified by digest and publisher.
 #[cfg(windows)]
 pub fn install_git(managed: &Path) -> Result<PathBuf, String> {
-    printed_path(
-        &run(managed, GIT, &["-Install"])?,
-        "Git Bash installation failed",
-    )
+    printed_path(&run(managed, GIT, &["-Install"])?, "Git Bash installation failed")
 }
 
 /// Installs the bundled Windows Terminal, verified by digest before extraction.
 #[cfg(windows)]
 pub fn install_terminal(managed: &Path) -> Result<PathBuf, String> {
-    printed_path(
-        &run(managed, TERMINAL, &["-Install"])?,
-        "Windows Terminal installation failed",
-    )
+    printed_path(&run(managed, TERMINAL, &["-Install"])?, "Windows Terminal installation failed")
 }
 
 /// What Settings shows for each tool: which copies exist and which one is used,

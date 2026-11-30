@@ -31,19 +31,13 @@ fn manager(app: &PathBuf, home: &PathBuf) -> Arc<ControlManager> {
     std::fs::create_dir_all(&runtime_home).unwrap();
     // The bundled Node under the install, unless JOUZU_HOST_TEST_NODE names one.
     let node = std::env::var_os("JOUZU_HOST_TEST_NODE").map(PathBuf::from);
-    Arc::new(
-        ControlManager::new(install, install, node, &runtime_home, None).expect("control manager"),
-    )
+    Arc::new(ControlManager::new(install, install, node, &runtime_home, None).expect("control manager"))
 }
 
 async fn settled(manager: &ControlManager) -> serde_json::Value {
     for _ in 0..2000 {
         let view = manager.view();
-        if view["config"]["running"].is_null()
-            && view["config"]["queued"]
-                .as_array()
-                .is_some_and(Vec::is_empty)
-        {
+        if view["config"]["running"].is_null() && view["config"]["queued"].as_array().is_some_and(Vec::is_empty) {
             return view;
         }
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
@@ -66,23 +60,11 @@ async fn status_runs_the_real_adapter() {
 
     assert_eq!(view["config"]["lastResult"]["status"]["ok"], true, "{view}");
     let value = &view["settings"];
-    assert_eq!(
-        value["schemaVersion"], 1,
-        "unexpected status payload: {value}"
-    );
+    assert_eq!(value["schemaVersion"], 1, "unexpected status payload: {value}");
     // Models are each runtime's answer, not configuration status.
-    assert!(
-        value.get("models").is_none(),
-        "status lists models: {value}"
-    );
-    assert!(
-        value.get("modelReady").is_none(),
-        "status guesses model readiness: {value}"
-    );
-    assert!(
-        value["providers"].is_array(),
-        "providers is not an array: {value}"
-    );
+    assert!(value.get("models").is_none(), "status lists models: {value}");
+    assert!(value.get("modelReady").is_none(), "status guesses model readiness: {value}");
+    assert!(value["providers"].is_array(), "providers is not an array: {value}");
 }
 
 #[tokio::test]
@@ -92,18 +74,12 @@ async fn an_unknown_kind_is_refused_without_queuing() {
     std::fs::write(&node, "").unwrap();
     let data = temp.path().join("data");
     std::fs::create_dir_all(&data).unwrap();
-    let manager =
-        Arc::new(ControlManager::new(temp.path(), temp.path(), Some(node), &data, None).unwrap());
+    let manager = Arc::new(ControlManager::new(temp.path(), temp.path(), Some(node), &data, None).unwrap());
 
-    let error = manager
-        .enqueue("definitely-not-an-action", &json!({}))
-        .expect_err("unknown kind");
+    let error = manager.enqueue("definitely-not-an-action", &json!({})).expect_err("unknown kind");
 
     assert_eq!(error.code, "config-unknown-kind");
-    assert!(manager.view()["config"]["queued"]
-        .as_array()
-        .unwrap()
-        .is_empty());
+    assert!(manager.view()["config"]["queued"].as_array().unwrap().is_empty());
     assert!(!manager.cancel("op-never-started"));
 }
 
@@ -128,10 +104,7 @@ async fn a_default_model_that_cannot_be_written_is_a_failed_save() {
     }
 
     manager
-        .enqueue(
-            "default-model",
-            &json!({ "provider": "anthropic", "model": "claude-sonnet-4-5" }),
-        )
+        .enqueue("default-model", &json!({ "provider": "anthropic", "model": "claude-sonnet-4-5" }))
         .expect("queued");
     let view = settled(&manager).await;
 
@@ -141,10 +114,7 @@ async fn a_default_model_that_cannot_be_written_is_a_failed_save() {
     assert_eq!(result["ok"], false, "{view}");
     // Details carry what the file system said, with the file it said it about.
     let text = result["text"].as_str().unwrap_or_default();
-    assert!(
-        text.contains("settings.json") && (text.contains("EACCES") || text.contains("EPERM")),
-        "{view}"
-    );
+    assert!(text.contains("settings.json") && (text.contains("EACCES") || text.contains("EPERM")), "{view}");
     assert_eq!(std::fs::read_to_string(&file).unwrap(), before);
 }
 
@@ -161,10 +131,7 @@ async fn a_default_model_over_an_unreadable_settings_file_is_a_failed_save() {
     std::fs::create_dir_all(agent.join("settings.json")).unwrap();
 
     manager
-        .enqueue(
-            "default-model",
-            &json!({ "provider": "anthropic", "model": "claude-sonnet-4-5" }),
-        )
+        .enqueue("default-model", &json!({ "provider": "anthropic", "model": "claude-sonnet-4-5" }))
         .expect("queued");
     let view = settled(&manager).await;
 
@@ -172,9 +139,6 @@ async fn a_default_model_over_an_unreadable_settings_file_is_a_failed_save() {
     assert_eq!(result["ok"], false, "{view}");
     assert_eq!(result["provider"], "anthropic", "{view}");
     let text = result["text"].as_str().unwrap_or_default();
-    assert!(
-        text.contains("settings.json") && text.contains("EISDIR"),
-        "{view}"
-    );
+    assert!(text.contains("settings.json") && text.contains("EISDIR"), "{view}");
     assert!(agent.join("settings.json").is_dir());
 }

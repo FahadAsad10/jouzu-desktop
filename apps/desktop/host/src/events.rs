@@ -44,10 +44,7 @@ impl Ring {
     }
 
     fn push(&mut self, event: HubEvent) {
-        let bytes = serde_json::to_vec(&event.data)
-            .map(|value| value.len())
-            .unwrap_or(0)
-            + 128;
+        let bytes = serde_json::to_vec(&event.data).map(|value| value.len()).unwrap_or(0) + 128;
         self.bytes += bytes;
         self.events.push_back(event);
         while self.events.len() > RING_EVENTS || self.bytes > RING_BYTES {
@@ -90,13 +87,7 @@ impl EventHub {
     }
 
     /// Publish a session event. `session_seq` is the existing per-session cursor.
-    pub fn publish_session(
-        &self,
-        session_id: &str,
-        session_seq: u64,
-        event: &str,
-        data: Value,
-    ) -> HubEvent {
+    pub fn publish_session(&self, session_id: &str, session_seq: u64, event: &str, data: Value) -> HubEvent {
         self.publish(session_id, session_seq, event, data)
     }
 
@@ -191,9 +182,6 @@ mod tests {
         let (events, resync, latest) = hub.replay_after(1);
         assert!(!resync);
         assert_eq!(latest, 3);
-        assert_eq!(
-            events.iter().map(|event| event.seq).collect::<Vec<_>>(),
-            vec![2, 3]
-        );
+        assert_eq!(events.iter().map(|event| event.seq).collect::<Vec<_>>(), vec![2, 3]);
     }
 }

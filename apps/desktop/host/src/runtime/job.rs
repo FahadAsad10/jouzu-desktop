@@ -60,10 +60,7 @@ mod platform {
 
         /// Wait for the job's process to exit. The job ends what it left
         /// running when it is closed.
-        pub async fn wait(
-            &self,
-            child: &mut tokio::process::Child,
-        ) -> io::Result<std::process::ExitStatus> {
+        pub async fn wait(&self, child: &mut tokio::process::Child) -> io::Result<std::process::ExitStatus> {
             child.wait().await
         }
     }
@@ -106,23 +103,14 @@ mod platform {
 
         /// `pid` leads its own process group: it was spawned with `process_group(0)`.
         pub fn assign(&self, pid: u32) -> io::Result<()> {
-            let group = i32::try_from(pid)
-                .ok()
-                .filter(|group| *group > 0)
-                .ok_or_else(|| io::Error::other("runtime process has no pid"))?;
-            *self
-                .group
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner()) = group;
+            let group = i32::try_from(pid).ok().filter(|group| *group > 0).ok_or_else(|| io::Error::other("runtime process has no pid"))?;
+            *self.group.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = group;
             Ok(())
         }
 
         pub fn terminate(&self) {
             // Held while signalling: the leader is not reaped before this returns.
-            let group = self
-                .group
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let group = self.group.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             if *group > 0 {
                 unsafe {
                     libc::killpg(*group, libc::SIGKILL);
@@ -133,22 +121,12 @@ mod platform {
         /// Wait for the group's leader (`child`) to exit, end whatever it left
         /// running in its group, then reap it. The only way the leader is reaped.
         pub async fn wait(&self, child: &mut Child) -> io::Result<ExitStatus> {
-            let leader = *self
-                .group
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let leader = *self.group.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             if leader > 0 {
                 // Exited but not reaped: its pid, and so the group id, stays taken.
                 let exited = tokio::task::spawn_blocking(move || loop {
                     let mut info: libc::siginfo_t = unsafe { std::mem::zeroed() };
-                    let result = unsafe {
-                        libc::waitid(
-                            libc::P_PID,
-                            leader as libc::id_t,
-                            &mut info,
-                            libc::WEXITED | libc::WNOWAIT,
-                        )
-                    };
+                    let result = unsafe { libc::waitid(libc::P_PID, leader as libc::id_t, &mut info, libc::WEXITED | libc::WNOWAIT) };
                     if result == 0 {
                         return Ok(());
                     }
@@ -159,10 +137,7 @@ mod platform {
                 })
                 .await
                 .map_err(io::Error::other)?;
-                let mut group = self
-                    .group
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let mut group = self.group.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
                 if exited.is_ok() {
                     unsafe {
                         libc::killpg(*group, libc::SIGKILL);
@@ -190,12 +165,7 @@ mod tests {
             return false;
         }
         match std::fs::read_to_string(format!("/proc/{pid}/stat")) {
-            Ok(stat) => {
-                stat.rsplit(')')
-                    .next()
-                    .and_then(|rest| rest.split_whitespace().next())
-                    != Some("Z")
-            }
+            Ok(stat) => stat.rsplit(')').next().and_then(|rest| rest.split_whitespace().next()) != Some("Z"),
             Err(_) => !cfg!(target_os = "linux"),
         }
     }
@@ -217,10 +187,7 @@ mod tests {
         let mut spawned = spawn(&spec).unwrap();
         let mut grandchild = None;
         for _ in 0..500 {
-            if let Some(pid) = std::fs::read_to_string(&marker)
-                .ok()
-                .and_then(|text| text.trim().parse::<i32>().ok())
-            {
+            if let Some(pid) = std::fs::read_to_string(&marker).ok().and_then(|text| text.trim().parse::<i32>().ok()) {
                 grandchild = Some(pid);
                 break;
             }
@@ -229,10 +196,7 @@ mod tests {
         let grandchild = grandchild.expect("the runtime started a process");
         assert!(running(grandchild));
         spawned.job.terminate();
-        tokio::time::timeout(Duration::from_secs(5), spawned.job.wait(&mut spawned.child))
-            .await
-            .expect("the runtime ended")
-            .unwrap();
+        tokio::time::timeout(Duration::from_secs(5), spawned.job.wait(&mut spawned.child)).await.expect("the runtime ended").unwrap();
         let mut ended = false;
         for _ in 0..500 {
             if !running(grandchild) {
@@ -260,15 +224,8 @@ mod tests {
             low_priority: false,
         };
         let mut spawned = spawn(&spec).unwrap();
-        tokio::time::timeout(Duration::from_secs(5), spawned.job.wait(&mut spawned.child))
-            .await
-            .expect("the runtime ended")
-            .unwrap();
-        let grandchild: i32 = std::fs::read_to_string(&marker)
-            .unwrap()
-            .trim()
-            .parse()
-            .unwrap();
+        tokio::time::timeout(Duration::from_secs(5), spawned.job.wait(&mut spawned.child)).await.expect("the runtime ended").unwrap();
+        let grandchild: i32 = std::fs::read_to_string(&marker).unwrap().trim().parse().unwrap();
         let mut ended = false;
         for _ in 0..500 {
             if !running(grandchild) {
@@ -278,10 +235,6 @@ mod tests {
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
         assert!(ended, "the process the runtime started still runs");
-        assert_eq!(
-            *spawned.job.group.lock().unwrap(),
-            0,
-            "the job still names the group"
-        );
+        assert_eq!(*spawned.job.group.lock().unwrap(), 0, "the job still names the group");
     }
 }

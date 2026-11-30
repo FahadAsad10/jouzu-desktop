@@ -72,8 +72,8 @@ pub fn set_low_priority(pid: u32, low: bool) {
         use windows::Win32::{
             Foundation::CloseHandle,
             System::Threading::{
-                OpenProcess, SetPriorityClass, BELOW_NORMAL_PRIORITY_CLASS, NORMAL_PRIORITY_CLASS,
-                PROCESS_SET_INFORMATION,
+                OpenProcess, SetPriorityClass, BELOW_NORMAL_PRIORITY_CLASS,
+                NORMAL_PRIORITY_CLASS, PROCESS_SET_INFORMATION,
             },
         };
         if pid == 0 {
@@ -100,7 +100,8 @@ fn resume(pid: u32) -> io::Result<()> {
     use windows::Win32::{
         Foundation::{CloseHandle, INVALID_HANDLE_VALUE},
         System::Diagnostics::ToolHelp::{
-            CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
+            CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD,
+            THREADENTRY32,
         },
         System::Threading::{OpenThread, ResumeThread, THREAD_SUSPEND_RESUME},
     };

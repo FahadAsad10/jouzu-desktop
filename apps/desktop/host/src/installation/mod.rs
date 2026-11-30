@@ -32,10 +32,7 @@ pub enum Found {
     /// An app is there, but it, its Node or a required tool is not what this
     /// build needs.
     Outdated { version: Option<String> },
-    Current {
-        version: String,
-        node_version: Option<String>,
-    },
+    Current { version: String, node_version: Option<String> },
 }
 
 /// Which operation a client asked for. `update` and `install` do the same work:
@@ -116,14 +113,9 @@ impl Installer for Managed {
             || !runtime::node_whole(&self.root)
             || !tools::git_present(&self.root)
         {
-            return Found::Outdated {
-                version: Some(version),
-            };
+            return Found::Outdated { version: Some(version) };
         }
-        Found::Current {
-            version,
-            node_version: runtime::node_version(&self.root),
-        }
+        Found::Current { version, node_version: runtime::node_version(&self.root) }
     }
 
     fn files_present(&self) -> bool {
@@ -195,21 +187,10 @@ fn lease(root: &Path) -> Result<std::fs::File, String> {
 #[derive(Clone, Debug, PartialEq)]
 enum State {
     Absent,
-    Installing {
-        action: Action,
-        progress: Value,
-    },
-    UpdateRequired {
-        version: Option<String>,
-    },
-    Ready {
-        version: String,
-        node_version: Option<String>,
-    },
-    Failed {
-        action: Action,
-        message: String,
-    },
+    Installing { action: Action, progress: Value },
+    UpdateRequired { version: Option<String> },
+    Ready { version: String, node_version: Option<String> },
+    Failed { action: Action, message: String },
 }
 
 impl State {
@@ -217,13 +198,7 @@ impl State {
         match found {
             Found::Absent => Self::Absent,
             Found::Outdated { version } => Self::UpdateRequired { version },
-            Found::Current {
-                version,
-                node_version,
-            } => Self::Ready {
-                version,
-                node_version,
-            },
+            Found::Current { version, node_version } => Self::Ready { version, node_version },
         }
     }
 }
@@ -263,12 +238,7 @@ impl Installation {
         let state = State::from_found(installer.inspect());
         Arc::new(Self {
             installer: Box::new(installer),
-            inner: Mutex::new(Inner {
-                state,
-                tools: Value::Null,
-                operation: None,
-                error: None,
-            }),
+            inner: Mutex::new(Inner { state, tools: Value::Null, operation: None, error: None }),
             log_home,
             on_change: OnceLock::new(),
             on_ready: OnceLock::new(),
@@ -279,10 +249,7 @@ impl Installation {
     /// The installation under `root` (the host home) for Jouzu's `runtime_home`.
     pub fn managed(root: &Path, runtime_home: &Path) -> Arc<Self> {
         Self::new(
-            Managed {
-                root: root.to_path_buf(),
-                runtime_home: runtime_home.to_path_buf(),
-            },
+            Managed { root: root.to_path_buf(), runtime_home: runtime_home.to_path_buf() },
             Some(root.to_path_buf()),
         )
     }
@@ -300,9 +267,7 @@ impl Installation {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
-        self.inner
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn changed(&self) {
@@ -376,11 +341,7 @@ impl Installation {
             match self.installer.hold() {
                 Ok(hold) => hold,
                 Err(message) => {
-                    self.log(
-                        "warn",
-                        "installation.held",
-                        json!({ "action": action.name(), "error": message }),
-                    );
+                    self.log("warn", "installation.held", json!({ "action": action.name(), "error": message }));
                     {
                         let mut inner = self.lock();
                         if matches!(inner.state, State::Ready { .. }) {
@@ -400,29 +361,17 @@ impl Installation {
             if light {
                 inner.operation = Some((action, json!({ "step": "prepare" })));
             } else {
-                inner.state = State::Installing {
-                    action,
-                    progress: json!({ "step": "prepare" }),
-                };
+                inner.state = State::Installing { action, progress: json!({ "step": "prepare" }) };
             }
         }
-        self.log(
-            "info",
-            "installation.start",
-            json!({ "action": action.name(), "from": view_state(&previous), "replaces": !light }),
-        );
+        self.log("info", "installation.start", json!({ "action": action.name(), "from": view_state(&previous), "replaces": !light }));
         self.changed();
         let installation = self.clone();
         std::thread::spawn(move || installation.run(action, light, hold));
         true
     }
 
-    fn run(
-        self: &Arc<Self>,
-        action: Action,
-        light: bool,
-        hold: Option<Box<dyn std::any::Any + Send>>,
-    ) {
+    fn run(self: &Arc<Self>, action: Action, light: bool, hold: Option<Box<dyn std::any::Any + Send>>) {
         // Whatever runs from the installation holds its files open (on Windows
         // they cannot be replaced then); with nothing running this does nothing.
         if !light {
@@ -468,15 +417,11 @@ impl Installation {
         let (state, error) = match (outcome, found) {
             (Ok(_), found @ Found::Current { .. }) => (State::from_found(found), None),
             // A tool could not be installed; the runtime still runs.
-            (Err(message), found @ Found::Current { .. }) if light => {
-                (State::from_found(found), Some((action, message)))
-            }
+            (Err(message), found @ Found::Current { .. }) if light => (State::from_found(found), Some((action, message))),
             (Ok(version), found) => (
                 State::Failed {
                     action,
-                    message: format!(
-                        "The installation finished but is not usable ({version}, {found:?})."
-                    ),
+                    message: format!("The installation finished but is not usable ({version}, {found:?})."),
                 },
                 None,
             ),
@@ -486,16 +431,10 @@ impl Installation {
         // stopped, so nothing has to start again.
         let ready = current && !light;
         match (&state, &error) {
-            (State::Failed { message, .. }, _) | (_, Some((_, message))) => self.log(
-                "error",
-                "installation.failed",
-                json!({ "action": action.name(), "error": message }),
-            ),
-            (state, None) => self.log(
-                "info",
-                "installation.done",
-                json!({ "action": action.name(), "state": view_state(state) }),
-            ),
+            (State::Failed { message, .. }, _) | (_, Some((_, message))) => {
+                self.log("error", "installation.failed", json!({ "action": action.name(), "error": message }))
+            }
+            (state, None) => self.log("info", "installation.done", json!({ "action": action.name(), "state": view_state(state) })),
         }
         {
             let mut inner = self.lock();
@@ -527,11 +466,7 @@ impl Installation {
             return true;
         }
         let found = self.installer.inspect();
-        self.log(
-            "warn",
-            "installation.lost",
-            json!({ "found": format!("{found:?}") }),
-        );
+        self.log("warn", "installation.lost", json!({ "found": format!("{found:?}") }));
         {
             let mut inner = self.lock();
             if !matches!(inner.state, State::Ready { .. }) {
@@ -582,10 +517,7 @@ impl Installation {
                 value["version"] = json!(version);
                 value["expectedVersion"] = json!(runtime::expected_version());
             }
-            State::Ready {
-                version,
-                node_version,
-            } => {
+            State::Ready { version, node_version } => {
                 value["version"] = json!(version);
                 value["nodeVersion"] = json!(node_version);
                 value["expectedVersion"] = json!(runtime::expected_version());
@@ -662,14 +594,9 @@ mod tests {
             if !self.installed.load(Ordering::SeqCst) {
                 Found::Absent
             } else if self.outdated.load(Ordering::SeqCst) {
-                Found::Outdated {
-                    version: Some("0.2.4".into()),
-                }
+                Found::Outdated { version: Some("0.2.4".into()) }
             } else {
-                Found::Current {
-                    version: "0.2.5".into(),
-                    node_version: Some("v24.22.2".into()),
-                }
+                Found::Current { version: "0.2.5".into(), node_version: Some("v24.22.2".into()) }
             }
         }
         fn files_present(&self) -> bool {
@@ -714,14 +641,8 @@ mod tests {
         }
     }
 
-    fn counted(
-        installation: &Installation,
-    ) -> (Arc<AtomicUsize>, Arc<AtomicUsize>, Arc<AtomicUsize>) {
-        let (changes, ready, stops) = (
-            Arc::new(AtomicUsize::new(0)),
-            Arc::new(AtomicUsize::new(0)),
-            Arc::new(AtomicUsize::new(0)),
-        );
+    fn counted(installation: &Installation) -> (Arc<AtomicUsize>, Arc<AtomicUsize>, Arc<AtomicUsize>) {
+        let (changes, ready, stops) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
         let counter = changes.clone();
         installation.on_change(move || {
             counter.fetch_add(1, Ordering::SeqCst);
@@ -834,10 +755,7 @@ mod tests {
         let view = settle(&installation);
         assert_eq!(view["state"], "failed");
         assert_eq!(view["error"]["code"], FAILED);
-        assert!(view["error"]["params"]["message"]
-            .as_str()
-            .unwrap()
-            .contains("offline"));
+        assert!(view["error"]["params"]["message"].as_str().unwrap().contains("offline"));
         assert_eq!(ready.load(Ordering::SeqCst), 0);
         fake.fail.store(false, Ordering::SeqCst);
         assert!(installation.start(Action::Install));
@@ -936,10 +854,7 @@ mod tests {
         assert!(installation.verify(), "sessions keep starting");
         let deadline = Instant::now() + Duration::from_secs(5);
         while fake.tool_lost.load(Ordering::SeqCst) || !installation.view()["operation"].is_null() {
-            assert!(
-                Instant::now() < deadline,
-                "the tool was not installed again"
-            );
+            assert!(Instant::now() < deadline, "the tool was not installed again");
             std::thread::sleep(Duration::from_millis(5));
         }
         assert_eq!(installation.view()["state"], "ready");
@@ -972,13 +887,7 @@ mod tests {
         installation.start(Action::Repair);
         let view = installation.view();
         assert_eq!(view["state"], "ready", "{view}");
-        assert!(
-            view["error"]["params"]["message"]
-                .as_str()
-                .unwrap()
-                .contains("terminal"),
-            "{view}"
-        );
+        assert!(view["error"]["params"]["message"].as_str().unwrap().contains("terminal"), "{view}");
         assert!(installation.is_ready());
         assert_eq!(stops.load(Ordering::SeqCst), 0);
         assert_eq!(fake.installs.load(Ordering::SeqCst), 0);
@@ -1010,16 +919,10 @@ mod tests {
     #[test]
     fn files_are_not_replaced_while_a_terminal_jouzu_holds_its_lease() {
         let root = tempfile::tempdir().unwrap();
-        let held = std::fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open({
-                std::fs::create_dir_all(root.path().join("updates")).unwrap();
-                root.path().join("updates/sessions.lock")
-            })
-            .unwrap();
+        let held = std::fs::OpenOptions::new().read(true).write(true).create(true).truncate(false).open({
+            std::fs::create_dir_all(root.path().join("updates")).unwrap();
+            root.path().join("updates/sessions.lock")
+        }).unwrap();
         #[cfg(not(windows))]
         held.lock_shared().unwrap();
         let error = lease(root.path()).unwrap_err();
@@ -1031,27 +934,15 @@ mod tests {
     #[test]
     fn a_partly_installed_home_is_absent_and_an_old_one_needs_an_update() {
         let root = tempfile::tempdir().unwrap();
-        let managed = Managed {
-            root: root.path().to_path_buf(),
-            runtime_home: root.path().join("data"),
-        };
+        let managed = Managed { root: root.path().to_path_buf(), runtime_home: root.path().join("data") };
         assert_eq!(managed.inspect(), Found::Absent);
         assert!(!managed.files_present());
         // A first install that stopped after the packages: no entry script yet.
         std::fs::create_dir_all(root.path().join("app/node_modules/jouzu")).unwrap();
-        std::fs::write(
-            root.path().join("app/node_modules/jouzu/package.json"),
-            r#"{"version":"0.2.4"}"#,
-        )
-        .unwrap();
+        std::fs::write(root.path().join("app/node_modules/jouzu/package.json"), r#"{"version":"0.2.4"}"#).unwrap();
         assert_eq!(managed.inspect(), Found::Absent);
         // An older install: the app is there, its version and Node are not current.
         std::fs::write(root.path().join("app/bootstrap.mjs"), "").unwrap();
-        assert_eq!(
-            managed.inspect(),
-            Found::Outdated {
-                version: Some("0.2.4".into())
-            }
-        );
+        assert_eq!(managed.inspect(), Found::Outdated { version: Some("0.2.4".into()) });
     }
 }

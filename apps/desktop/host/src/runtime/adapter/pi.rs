@@ -241,10 +241,7 @@ pub fn reply_to(response: &Value) -> Reply {
 impl Reply {
     /// Commands that attach a runtime to its session; their failure fails the start.
     pub fn is_handshake(self) -> bool {
-        matches!(
-            self,
-            Reply::GetState | Reply::GetMessages | Reply::SwitchSession
-        )
+        matches!(self, Reply::GetState | Reply::GetMessages | Reply::SwitchSession)
     }
 }
 
@@ -259,10 +256,7 @@ pub struct State {
 impl State {
     pub fn read(data: &Value) -> Self {
         Self {
-            session_file: data
-                .get("sessionFile")
-                .and_then(Value::as_str)
-                .map(str::to_string),
+            session_file: data.get("sessionFile").and_then(Value::as_str).map(str::to_string),
             model: data.get("model").filter(|model| !model.is_null()).cloned(),
             thinking_level: data
                 .get("thinkingLevel")
@@ -279,25 +273,18 @@ mod tests {
 
     #[test]
     fn classifies_record_and_delta_kinds() {
-        assert_eq!(
-            classify(&json!({ "type": "agent_start" })),
-            Record::AgentStart
-        );
+        assert_eq!(classify(&json!({ "type": "agent_start" })), Record::AgentStart);
         assert_eq!(
             classify(&json!({ "type": "tool_execution_end" })),
             Record::ToolEnd
         );
         assert_eq!(classify(&json!({ "type": "unknown" })), Record::Other);
         assert_eq!(
-            delta_kind(
-                &json!({ "assistantMessageEvent": { "type": "thinking_delta", "delta": "x" } })
-            ),
+            delta_kind(&json!({ "assistantMessageEvent": { "type": "thinking_delta", "delta": "x" } })),
             DeltaKind::Thinking
         );
         assert_eq!(
-            delta_text(
-                &json!({ "assistantMessageEvent": { "type": "text_delta", "delta": "hi" } })
-            ),
+            delta_text(&json!({ "assistantMessageEvent": { "type": "text_delta", "delta": "hi" } })),
             "hi"
         );
     }
@@ -311,8 +298,7 @@ mod tests {
         assert!(command::prompt("hi", &[]).get("images").is_none());
         assert_eq!(command::switch_session("a.jsonl")["sessionPath"], "a.jsonl");
         assert_eq!(command::ui_value("r", "yes")["value"], "yes");
-        let state =
-            State::read(&json!({ "sessionFile": "f", "model": null, "thinkingLevel": "low" }));
+        let state = State::read(&json!({ "sessionFile": "f", "model": null, "thinkingLevel": "low" }));
         assert_eq!(state.session_file.as_deref(), Some("f"));
         assert!(state.model.is_none());
         assert_eq!(state.thinking_level.as_deref(), Some("low"));

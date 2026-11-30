@@ -46,23 +46,16 @@ impl RunMarks {
             .and_then(|path| std::fs::read(path).ok())
             .and_then(|bytes| serde_json::from_slice(&bytes).ok())
             .unwrap_or_default();
-        Self {
-            path,
-            marks: Mutex::new(marks),
-        }
+        Self { path, marks: Mutex::new(marks) }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Mark>> {
-        self.marks
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.marks.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn save(&self, marks: &BTreeMap<String, Mark>) {
         let Some(path) = &self.path else { return };
-        let Ok(bytes) = serde_json::to_vec_pretty(marks) else {
-            return;
-        };
+        let Ok(bytes) = serde_json::to_vec_pretty(marks) else { return };
         let temp = path.with_extension("json.tmp");
         let _ = std::fs::write(&temp, bytes).and_then(|_| std::fs::rename(&temp, path));
     }
@@ -75,10 +68,7 @@ impl RunMarks {
         let changed = if shown {
             marks.remove(session).is_some()
         } else {
-            let mark = Mark {
-                outcome,
-                ended_at: ended_at.to_string(),
-            };
+            let mark = Mark { outcome, ended_at: ended_at.to_string() };
             marks.insert(session.to_string(), mark.clone()) != Some(mark)
         };
         if changed {
@@ -114,10 +104,7 @@ mod tests {
     fn a_run_ending_unseen_is_marked_until_shown() {
         let marks = RunMarks::new(None);
         marks.ended("a", Outcome::Done, "2026-11-21T00:00:00.000Z", false);
-        assert_eq!(
-            marks.view("a"),
-            json!({ "outcome": "done", "endedAt": "2026-11-21T00:00:00.000Z" })
-        );
+        assert_eq!(marks.view("a"), json!({ "outcome": "done", "endedAt": "2026-11-21T00:00:00.000Z" }));
         assert!(marks.seen("a"));
         assert_eq!(marks.view("a"), serde_json::Value::Null);
         assert!(!marks.seen("a"));

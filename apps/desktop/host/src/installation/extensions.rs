@@ -6,11 +6,7 @@ use std::path::Path;
 
 macro_rules! packaged {
     ($path:literal) => {
-        include_str!(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../../packaging/desktop/extensions/",
-            $path
-        ))
+        include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../../../packaging/desktop/extensions/", $path))
     };
 }
 
@@ -20,22 +16,10 @@ const IMAGE: &[(&str, &str)] = &[
     ("index.js", packaged!("jouzu-image/index.js")),
     ("report.mjs", packaged!("jouzu-image/report.mjs")),
     ("artifacts.mjs", packaged!("jouzu-image/artifacts.mjs")),
-    (
-        "providers/errors.mjs",
-        packaged!("jouzu-image/providers/errors.mjs"),
-    ),
-    (
-        "providers/shisa.mjs",
-        packaged!("jouzu-image/providers/shisa.mjs"),
-    ),
-    (
-        "providers/codex.mjs",
-        packaged!("jouzu-image/providers/codex.mjs"),
-    ),
-    (
-        "providers/runtime.mjs",
-        packaged!("jouzu-image/providers/runtime.mjs"),
-    ),
+    ("providers/errors.mjs", packaged!("jouzu-image/providers/errors.mjs")),
+    ("providers/shisa.mjs", packaged!("jouzu-image/providers/shisa.mjs")),
+    ("providers/codex.mjs", packaged!("jouzu-image/providers/codex.mjs")),
+    ("providers/runtime.mjs", packaged!("jouzu-image/providers/runtime.mjs")),
 ];
 
 /// Commit attribution ("Mark commits made by the agent", Settings > Tools, off by
@@ -56,8 +40,7 @@ fn write(home: &Path, name: &str, files: &[(&str, &str)]) -> Result<(), String> 
                 .map_err(|error| format!("Could not create the {name} extension: {error}"))?;
         }
         if std::fs::read(&path).ok().as_deref() != Some(body.as_bytes()) {
-            std::fs::write(&path, body)
-                .map_err(|error| format!("Could not write the {name} extension: {error}"))?;
+            std::fs::write(&path, body).map_err(|error| format!("Could not write the {name} extension: {error}"))?;
         }
     }
     Ok(())
@@ -81,25 +64,19 @@ mod tests {
         for (file, _) in IMAGE {
             assert!(image.join(file).is_file(), "{file}");
         }
-        assert!(std::fs::read_to_string(image.join("package.json"))
-            .unwrap()
-            .contains("pi"));
+        assert!(std::fs::read_to_string(image.join("package.json")).unwrap().contains("pi"));
         let attribution = home.path().join("agent/extensions/jouzu-attribution");
         for file in ["package.json", "index.js", "hook.sh"] {
             assert!(attribution.join(file).is_file(), "{file}");
         }
-        assert!(
-            !ATTRIBUTION[2].1.contains('\r'),
-            "the hook must stay LF for sh"
-        );
+        assert!(!ATTRIBUTION[2].1.contains('\r'), "the hook must stay LF for sh");
     }
 
     /// Every file of each packaged extension is carried: a file added to the
     /// extension and missing here would leave the runtime without it.
     #[test]
     fn every_packaged_file_is_carried() {
-        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../../packaging/desktop/extensions");
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../packaging/desktop/extensions");
         for (name, files) in [("jouzu-image", IMAGE), ("jouzu-attribution", ATTRIBUTION)] {
             let mut packaged = Vec::new();
             let mut pending = vec![root.join(name)];
@@ -109,11 +86,7 @@ mod tests {
                     if path.is_dir() {
                         pending.push(path);
                     } else {
-                        let relative = path
-                            .strip_prefix(root.join(name))
-                            .unwrap()
-                            .to_string_lossy()
-                            .replace('\\', "/");
+                        let relative = path.strip_prefix(root.join(name)).unwrap().to_string_lossy().replace('\\', "/");
                         packaged.push(relative);
                     }
                 }

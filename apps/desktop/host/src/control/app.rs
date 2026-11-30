@@ -44,9 +44,7 @@ pub fn resolve_app(install: &Path, managed: &Path) -> Result<PathBuf, String> {
     let receipt = updates.join("active.json");
     let bytes = match std::fs::read(&receipt) {
         Ok(bytes) => bytes,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(install.join("app"))
-        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(install.join("app")),
         Err(_) => return Err("Cannot read active Jouzu selection".into()),
     };
     if bytes.len() > 4096 {
@@ -132,11 +130,7 @@ mod tests {
     use super::*;
 
     fn write_slot(managed: &Path, slot: &str, version: &str) {
-        let app = managed
-            .join("updates")
-            .join("versions")
-            .join(slot)
-            .join("app");
+        let app = managed.join("updates").join("versions").join(slot).join("app");
         std::fs::create_dir_all(app.join("node_modules/jouzu/dist")).unwrap();
         std::fs::write(app.join("bootstrap.mjs"), "fixture").unwrap();
         std::fs::write(app.join("node_modules/jouzu/dist/cli.js"), "fixture").unwrap();
@@ -159,10 +153,7 @@ mod tests {
         let managed = root.path().join("managed");
         let install = root.path().join("install");
         std::fs::create_dir_all(&managed).unwrap();
-        assert_eq!(
-            resolve_app(&install, &managed).unwrap(),
-            install.join("app")
-        );
+        assert_eq!(resolve_app(&install, &managed).unwrap(), install.join("app"));
     }
 
     #[test]
@@ -184,21 +175,12 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let managed = root.path().join("managed");
         std::fs::create_dir_all(&managed).unwrap();
-        for slot in [
-            "../escape",
-            "C:\\escape",
-            "",
-            "test.slot",
-            "a".repeat(101).as_str(),
-        ] {
+        for slot in ["../escape", "C:\\escape", "", "test.slot", "a".repeat(101).as_str()] {
             receipt(
                 &managed,
                 &format!(r#"{{"schemaVersion":1,"slot":"{slot}","version":"0.1.18"}}"#),
             );
-            assert!(
-                resolve_app(&managed, &managed).is_err(),
-                "slot {slot:?} accepted"
-            );
+            assert!(resolve_app(&managed, &managed).is_err(), "slot {slot:?} accepted");
         }
     }
 
@@ -218,11 +200,7 @@ mod tests {
     fn an_incomplete_slot_is_refused() {
         let root = tempfile::tempdir().unwrap();
         let managed = root.path().join("managed");
-        let app = managed
-            .join("updates")
-            .join("versions")
-            .join("test-slot")
-            .join("app");
+        let app = managed.join("updates").join("versions").join("test-slot").join("app");
         std::fs::create_dir_all(&app).unwrap();
         std::fs::write(app.join("bootstrap.mjs"), "fixture").unwrap();
         receipt(
@@ -255,9 +233,6 @@ mod tests {
                 PathBuf::from(r"\\server\share\app")
             );
         }
-        assert_eq!(
-            process_path(Path::new(r"C:\managed")),
-            PathBuf::from(r"C:\managed")
-        );
+        assert_eq!(process_path(Path::new(r"C:\managed")), PathBuf::from(r"C:\managed"));
     }
 }

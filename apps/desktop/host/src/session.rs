@@ -47,8 +47,7 @@ pub(crate) fn default_workspace_path() -> Option<PathBuf> {
 /// one workspace (#239).
 pub(crate) fn workspace_text(path: &Path) -> Option<String> {
     let real = path.canonicalize().ok()?;
-    real.is_dir()
-        .then(|| canonical_path(&real.to_string_lossy()))
+    real.is_dir().then(|| canonical_path(&real.to_string_lossy()))
 }
 
 /// The folder a session file says it belongs to (its header's `cwd`), exactly as
@@ -110,9 +109,7 @@ fn saved_last_model(path: &Path) -> Option<Value> {
         if !line.contains("\"model_change\"") && !line.contains("\"assistant\"") {
             continue;
         }
-        let Ok(value) = serde_json::from_str::<Value>(&line) else {
-            continue;
-        };
+        let Ok(value) = serde_json::from_str::<Value>(&line) else { continue };
         let pick = match value.get("type").and_then(Value::as_str) {
             Some("model_change") => value.get("provider").zip(value.get("modelId")),
             Some("message") => value
@@ -137,12 +134,10 @@ use serde_json::{json, Value};
 use tokio::sync::broadcast;
 
 use crate::awake::AwakeInstant;
-use crate::known_models::{is_model, KnownModels};
 use crate::log;
 use crate::runtime::adapter::pi::{self, DeltaKind, Record as PiRecord};
-use crate::runtime::{
-    same_place, RequestError, RuntimeEvent, RuntimeSupervisor, SpawnSpec, WarmPool,
-};
+use crate::known_models::{is_model, KnownModels};
+use crate::runtime::{same_place, RequestError, RuntimeEvent, RuntimeSupervisor, SpawnSpec, WarmPool};
 
 #[derive(Debug, Default, Deserialize, Serialize)]
 struct SessionPreference {
@@ -386,9 +381,7 @@ impl EventLog {
             event: event.to_string(),
             data,
         };
-        self.bytes += serde_json::to_vec(&stored)
-            .map(|value| value.len())
-            .unwrap_or(0);
+        self.bytes += serde_json::to_vec(&stored).map(|value| value.len()).unwrap_or(0);
         self.events.push_back(stored.clone());
         while (self.events.len() > self.limit || self.bytes > 2 * 1024 * 1024)
             && self.events.len() > 1
@@ -509,12 +502,7 @@ fn saved_images(message: &Value, index: usize) -> Vec<(String, String, String)> 
 
 /// Decoded size of base64 data.
 fn base64_len(data: &str) -> usize {
-    let padding = data
-        .bytes()
-        .rev()
-        .take_while(|byte| *byte == b'=')
-        .count()
-        .min(2);
+    let padding = data.bytes().rev().take_while(|byte| *byte == b'=').count().min(2);
     (data.len() / 4 * 3).saturating_sub(padding)
 }
 
@@ -528,22 +516,12 @@ fn close_unfinished_calls(blocks: &mut Vec<Value>) -> Vec<String> {
     let finished: std::collections::HashSet<String> = blocks
         .iter()
         .filter(|block| block.get("type").and_then(Value::as_str) == Some("toolResult"))
-        .filter_map(|block| {
-            block
-                .get("toolCallId")
-                .and_then(Value::as_str)
-                .map(str::to_string)
-        })
+        .filter_map(|block| block.get("toolCallId").and_then(Value::as_str).map(str::to_string))
         .collect();
     let open: Vec<String> = blocks
         .iter()
         .filter(|block| block.get("type").and_then(Value::as_str) == Some("toolCall"))
-        .filter_map(|block| {
-            block
-                .get("toolCallId")
-                .and_then(Value::as_str)
-                .map(str::to_string)
-        })
+        .filter_map(|block| block.get("toolCallId").and_then(Value::as_str).map(str::to_string))
         .filter(|id| !finished.contains(id))
         .collect();
     for id in &open {
@@ -644,10 +622,7 @@ impl Queued {
     }
 
     fn text(&self) -> &str {
-        self.prompt
-            .get("message")
-            .and_then(Value::as_str)
-            .unwrap_or("")
+        self.prompt.get("message").and_then(Value::as_str).unwrap_or("")
     }
 }
 
@@ -727,14 +702,7 @@ struct Run {
 }
 
 impl Run {
-    fn user(
-        id: &str,
-        client_message_id: &str,
-        client: Option<String>,
-        prompt: Value,
-        row: Option<Value>,
-        phase: RunPhase,
-    ) -> Self {
+    fn user(id: &str, client_message_id: &str, client: Option<String>, prompt: Value, row: Option<Value>, phase: RunPhase) -> Self {
         Self {
             id: id.to_string(),
             origin: RunOrigin::User,
@@ -954,11 +922,7 @@ impl Session {
     pub fn has_runtime(&self) -> bool {
         !matches!(
             self.status(),
-            Status::Pending
-                | Status::Starting
-                | Status::Recovering
-                | Status::Stopped
-                | Status::Error
+            Status::Pending | Status::Starting | Status::Recovering | Status::Stopped | Status::Error
         ) && self
             .runtime
             .lock()
@@ -1035,14 +999,10 @@ impl Session {
                 })
             })
             .collect();
-        rows.sort_by_key(|row| {
-            std::cmp::Reverse(row.get("cursor").and_then(Value::as_u64).unwrap_or(0))
-        });
+        rows.sort_by_key(|row| std::cmp::Reverse(row.get("cursor").and_then(Value::as_u64).unwrap_or(0)));
         let page: Vec<Value> = rows.into_iter().take(limit).cloned().collect();
         let next_before = if page.len() == limit {
-            page.last()
-                .and_then(|row| row.get("cursor"))
-                .and_then(Value::as_u64)
+            page.last().and_then(|row| row.get("cursor")).and_then(Value::as_u64)
         } else {
             None
         };
@@ -1051,11 +1011,7 @@ impl Session {
         // said. This row is synthetic: the step's reply is appended to history
         // when the runtime finishes writing it. It is the newest row, so only
         // the newest page carries it, never an earlier one.
-        let active = if before.is_some() {
-            None
-        } else {
-            self.run_id()
-        };
+        let active = if before.is_some() { None } else { self.run_id() };
         if let Some(turn) = active {
             let text = self
                 .assistant_text
@@ -1174,17 +1130,12 @@ impl Session {
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
             queue
                 .iter_mut()
-                .filter(|item| {
-                    item.steered.is_none() && !item.no_steer && !item.held && !item.prompted
-                })
+                .filter(|item| item.steered.is_none() && !item.no_steer && !item.held && !item.prompted)
                 .map(|item| {
                     item.steered = Some(generation);
                     pi::command::with_id(
                         pi::command::as_steer(&item.prompt),
-                        &format!(
-                            "{STEER_ID_PREFIX}{}",
-                            item.client_message_id().unwrap_or_default()
-                        ),
+                        &format!("{STEER_ID_PREFIX}{}", item.client_message_id().unwrap_or_default()),
                     )
                 })
                 .collect()
@@ -1258,10 +1209,7 @@ impl Session {
             || self.run_id().is_some()
             || !self.queue_guard().is_empty()
             || !matches!(
-                *self
-                    .handshake
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner()),
+                *self.handshake.lock().unwrap_or_else(|poisoned| poisoned.into_inner()),
                 Handshake::Ready
             )
         {
@@ -1284,12 +1232,7 @@ impl Session {
             return;
         }
         self.reload_due.store(false, Ordering::SeqCst);
-        log(
-            &self.home,
-            "info",
-            "session.reload_configuration",
-            json!({ "session": self.id }),
-        );
+        log(&self.home, "info", "session.reload_configuration", json!({ "session": self.id }));
         // A new conversation nothing was said in may have no model recorded in
         // its file yet: it keeps the model it shows, if the new list offers it.
         if self.untouched() {
@@ -1306,8 +1249,7 @@ impl Session {
                     *self
                         .requested_model
                         .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner()) =
-                        Some((provider.to_string(), id.to_string()));
+                        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((provider.to_string(), id.to_string()));
                     self.pick_pending.store(true, Ordering::SeqCst);
                 }
             }
@@ -1323,12 +1265,7 @@ impl Session {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .clone();
         if current.is_some() && current != started {
-            log(
-                &self.home,
-                "info",
-                "session.restart_for_environment",
-                json!({ "session": self.id }),
-            );
+            log(&self.home, "info", "session.restart_for_environment", json!({ "session": self.id }));
             self.restart_for_environment();
             return;
         }
@@ -1342,10 +1279,9 @@ impl Session {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner()) = Handshake::Switch;
         let id = self.request_id();
-        if let Err(error) = self.write_command(pi::command::with_id(
-            pi::command::switch_session(&path),
-            &id,
-        )) {
+        if let Err(error) =
+            self.write_command(pi::command::with_id(pi::command::switch_session(&path), &id))
+        {
             self.fail(error.code, &error.message, error.retryable);
         }
     }
@@ -1377,12 +1313,7 @@ impl Session {
 
     fn clear_runtime_queue(&self) {
         let generation = self.steer_generation.fetch_add(1, Ordering::SeqCst);
-        log(
-            &self.home,
-            "info",
-            "queue.take_back",
-            json!({ "session": self.id, "generation": generation }),
-        );
+        log(&self.home, "info", "queue.take_back", json!({ "session": self.id, "generation": generation }));
         let _ = self.write_command(pi::command::with_id(
             pi::command::clear_queue(),
             &format!("{CLEAR_QUEUE_ID_PREFIX}{generation}"),
@@ -1461,9 +1392,7 @@ impl Session {
     /// The runtime answered a steer or a take-back.
     fn queue_response(self: &Arc<Self>, id: &str, value: &Value) {
         if let Some(client) = id.strip_prefix(STEER_ID_PREFIX) {
-            let _ = self
-                .steers_in_flight
-                .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1));
+            let _ = self.steers_in_flight.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |n| n.checked_sub(1));
             if self.steers_in_flight.load(Ordering::SeqCst) == 0
                 && self.reclaim_waiting.swap(false, Ordering::SeqCst)
             {
@@ -1471,8 +1400,7 @@ impl Session {
                 self.clear_runtime_queue();
             }
             let success = value.get("success").and_then(Value::as_bool) == Some(true);
-            let handled =
-                value.pointer("/data/disposition").and_then(Value::as_str) == Some("handled");
+            let handled = value.pointer("/data/disposition").and_then(Value::as_str) == Some("handled");
             if success && !handled {
                 return;
             }
@@ -1537,13 +1465,7 @@ impl Session {
         let mut released: Vec<String> = value
             .pointer("/data/steering")
             .and_then(Value::as_array)
-            .map(|items| {
-                items
-                    .iter()
-                    .filter_map(Value::as_str)
-                    .map(str::to_string)
-                    .collect()
-            })
+            .map(|items| items.iter().filter_map(Value::as_str).map(str::to_string).collect())
             .unwrap_or_default();
         for item in self
             .queued_turns
@@ -1615,9 +1537,7 @@ impl Session {
     }
 
     fn step_guard(&self) -> std::sync::MutexGuard<'_, StepState> {
-        self.step
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.step.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// The turn in progress, as clients show it: which step and what it is doing.
@@ -1821,13 +1741,8 @@ impl Session {
         if !interrupted {
             if let Some(provider) = row.get("provider").and_then(Value::as_str) {
                 let at = Self::now_iso();
-                match (
-                    row.get("errorCode").and_then(Value::as_str),
-                    row.get("errorMessage").and_then(Value::as_str),
-                ) {
-                    (Some("auth"), Some(text)) => {
-                        self.config.providers.reply(provider, Some(text), &at)
-                    }
+                match (row.get("errorCode").and_then(Value::as_str), row.get("errorMessage").and_then(Value::as_str)) {
+                    (Some("auth"), Some(text)) => self.config.providers.reply(provider, Some(text), &at),
                     (None, _) => self.config.providers.reply(provider, None, &at),
                     _ => {}
                 }
@@ -1904,8 +1819,7 @@ impl Session {
                         }
                     }
                     Some("assistant") => {
-                        if let Some(blocks) = entry.get_mut("blocks").and_then(Value::as_array_mut)
-                        {
+                        if let Some(blocks) = entry.get_mut("blocks").and_then(Value::as_array_mut) {
                             closed.extend(close_unfinished_calls(blocks));
                         }
                     }
@@ -2000,14 +1914,9 @@ impl Session {
         // The prompt reaches the runtime when the turn runs: at its start, or when a
         // turn that waited for the runtime starts running. A run the runtime started
         // itself had no prompt to wait for.
-        let running = (event == "turn.start"
-            && data.get("phase").and_then(Value::as_str) == Some("running"))
-            || (event == "session.status"
-                && data.get("status").and_then(Value::as_str) == Some("running"));
-        let prompted = self
-            .run_guard()
-            .as_ref()
-            .is_some_and(|run| run.origin == RunOrigin::User);
+        let running = (event == "turn.start" && data.get("phase").and_then(Value::as_str) == Some("running"))
+            || (event == "session.status" && data.get("status").and_then(Value::as_str) == Some("running"));
+        let prompted = self.run_guard().as_ref().is_some_and(|run| run.origin == RunOrigin::User);
         if running && prompted {
             let mut first = self
                 .first_output
@@ -2024,9 +1933,7 @@ impl Session {
                 .sent = None;
         }
         let mark = match event {
-            "message.accepted" | "turn.start" | "message.done" | "turn.end" | "session.status" => {
-                event
-            }
+            "message.accepted" | "turn.start" | "message.done" | "turn.end" | "session.status" => event,
             // The first thing the reply shows: words, thinking, or a tool at work.
             "message.delta" | "tool.start" => {
                 let id = data
@@ -2115,9 +2022,7 @@ impl Session {
         if status == Some("failed") || data.get("reason").is_some_and(|reason| !reason.is_null()) {
             return Some(RunEnd::Failed);
         }
-        if status == Some("interrupted")
-            || data.get("aborted").and_then(Value::as_bool) == Some(true)
-        {
+        if status == Some("interrupted") || data.get("aborted").and_then(Value::as_bool) == Some(true) {
             return Some(RunEnd::Stopped);
         }
         // Completed: failed when its last reply did (the provider refused it
@@ -2133,32 +2038,17 @@ impl Session {
                 row.get("kind").and_then(Value::as_str) == Some("assistant")
                     && row.get("turnId").and_then(Value::as_str) == Some(turn)
             })
-            .is_some_and(|row| {
-                row.get("errorMessage")
-                    .is_some_and(|error| !error.is_null())
-            });
-        Some(if failed {
-            RunEnd::Failed
-        } else {
-            RunEnd::Completed
-        })
+            .is_some_and(|row| row.get("errorMessage").is_some_and(|error| !error.is_null()));
+        Some(if failed { RunEnd::Failed } else { RunEnd::Completed })
     }
 
     /// A run ended: the session view keeps its outcome, and the session list
     /// marks it unless a client shows the session (#212, #214).
     fn note_run_end(&self, data: &Value) {
-        let Some(outcome) = self.run_outcome(data) else {
-            return;
-        };
+        let Some(outcome) = self.run_outcome(data) else { return };
         {
-            let mut last = self
-                .last_run
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
-            *last = Some(LastRun {
-                outcome,
-                ended_at: Self::now_iso(),
-            });
+            let mut last = self.last_run.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+            *last = Some(LastRun { outcome, ended_at: Self::now_iso() });
         }
         let Some(path) = self.list_key() else { return };
         match outcome {
@@ -2169,9 +2059,7 @@ impl Session {
                     crate::run_marks::Outcome::Done
                 };
                 let shown = self.viewers.load(Ordering::SeqCst) > 0;
-                self.config
-                    .runs
-                    .ended(&path, outcome, &Self::now_iso(), shown);
+                self.config.runs.ended(&path, outcome, &Self::now_iso(), shown);
             }
             // Stopped: nothing to tell, and an older mark is out of date.
             RunEnd::Stopped => {
@@ -2192,10 +2080,7 @@ impl Session {
         let list = self
             .queue_guard()
             .iter()
-            .map(|item| crate::waiting_messages::Waiting {
-                prompt: item.prompt.clone(),
-                row: item.row.clone(),
-            })
+            .map(|item| crate::waiting_messages::Waiting { prompt: item.prompt.clone(), row: item.row.clone() })
             .collect();
         self.config.waiting.set(&path, list);
     }
@@ -2212,10 +2097,7 @@ impl Session {
         }
         {
             let mut queue = self.queue_guard();
-            let mut messages = self
-                .messages
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut messages = self.messages.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             for waiting in saved {
                 let counter = self.next_message.fetch_add(1, Ordering::Relaxed) + 1;
                 let turn = format!("m-{counter}");
@@ -2229,24 +2111,13 @@ impl Session {
                     prompted: false,
                 };
                 if let Some(id) = item.client_message_id() {
-                    messages.insert(
-                        id.to_string(),
-                        SentMessage {
-                            message_id: turn,
-                            text: item.text().to_string(),
-                        },
-                    );
+                    messages.insert(id.to_string(), SentMessage { message_id: turn, text: item.text().to_string() });
                 }
                 queue.push_back(item);
             }
         }
         self.queue_paused.store(true, Ordering::SeqCst);
-        log(
-            &self.home,
-            "info",
-            "queue.restored",
-            json!({ "session": self.id, "count": self.queue_guard().len() }),
-        );
+        log(&self.home, "info", "queue.restored", json!({ "session": self.id, "count": self.queue_guard().len() }));
     }
 
     /// The session's file as the session list keys it.
@@ -2291,12 +2162,7 @@ impl Session {
                 true
             }
         };
-        if changed
-            && !matches!(
-                status,
-                Status::Pending | Status::Starting | Status::Recovering
-            )
-        {
+        if changed && !matches!(status, Status::Pending | Status::Starting | Status::Recovering) {
             // Attached (or given up): the pool may start the next runtime.
             let attach = self
                 .warm_attach
@@ -2335,18 +2201,10 @@ impl Session {
     }
 
     fn write_command(&self, value: Value) -> Result<(), ApiError> {
-        let command = matches!(
-            value.get("type").and_then(Value::as_str),
-            Some("prompt" | "steer")
-        )
-        .then(|| {
-            (
-                value.get("id").and_then(Value::as_str),
-                value.get("message").and_then(Value::as_str),
-            )
-        })
-        .and_then(|(id, text)| Some((id?.to_string(), text?.trim().to_string())))
-        .filter(|(_, text)| text.starts_with('/'));
+        let command = matches!(value.get("type").and_then(Value::as_str), Some("prompt" | "steer"))
+            .then(|| (value.get("id").and_then(Value::as_str), value.get("message").and_then(Value::as_str)))
+            .and_then(|(id, text)| Some((id?.to_string(), text?.trim().to_string())))
+            .filter(|(_, text)| text.starts_with('/'));
         if let Some(command) = command.clone() {
             self.commands
                 .lock()
@@ -2381,17 +2239,14 @@ impl Session {
 
     fn request_messages(&self) {
         let id = self.request_id();
-        if let Err(error) =
-            self.write_command(pi::command::with_id(pi::command::get_messages(), &id))
-        {
+        if let Err(error) = self.write_command(pi::command::with_id(pi::command::get_messages(), &id)) {
             self.fail(error.code, &error.message, error.retryable);
         }
     }
 
     fn request_state(&self) {
         let id = self.request_id();
-        if let Err(error) = self.write_command(pi::command::with_id(pi::command::get_state(), &id))
-        {
+        if let Err(error) = self.write_command(pi::command::with_id(pi::command::get_state(), &id)) {
             self.fail(error.code, &error.message, error.retryable);
         }
     }
@@ -2426,10 +2281,8 @@ impl Session {
                     .lock()
                     .unwrap_or_else(|poisoned| poisoned.into_inner()) = Handshake::Switch;
                 let id = self.request_id();
-                let result = self.write_command(pi::command::with_id(
-                    pi::command::switch_session(&path),
-                    &id,
-                ));
+                let result =
+                    self.write_command(pi::command::with_id(pi::command::switch_session(&path), &id));
                 if let Err(error) = result {
                     self.fail(error.code, &error.message, error.retryable);
                     return;
@@ -2454,10 +2307,7 @@ impl Session {
     /// runtime raises on its own (a recovery announcement) can land in the same
     /// window; they carry it too, which is why only the last reply settles state.
     fn notice_origin(&self) -> Option<Value> {
-        let commands = self
-            .commands
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let commands = self.commands.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         commands.last().map(|(id, text)| {
             json!({ "id": id, "text": text, "origin": if id == FLOW_RELEASE_ID { "host" } else { "user" } })
         })
@@ -2467,16 +2317,11 @@ impl Session {
     /// clients, so state its replies settle (a Flow hold) can be settled.
     fn command_answered(&self, id: &str) -> Option<Value> {
         let done = {
-            let mut commands = self
-                .commands
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut commands = self.commands.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             let at = commands.iter().position(|(open, _)| open == id)?;
             commands.remove(at)
         };
-        Some(
-            json!({ "id": done.0, "text": done.1, "origin": if done.0 == FLOW_RELEASE_ID { "host" } else { "user" } }),
-        )
+        Some(json!({ "id": done.0, "text": done.1, "origin": if done.0 == FLOW_RELEASE_ID { "host" } else { "user" } }))
     }
 
     fn handle_response(self: &Arc<Self>, value: &Value) {
@@ -2485,10 +2330,7 @@ impl Session {
         if let Some(mut done) = self.command_answered(response_id) {
             done["success"] = value.get("success").cloned().unwrap_or(Value::Null);
             // A refused command's words go with its answer, to the control that ran it.
-            if let Some(error) = value
-                .get("error")
-                .filter(|_| value.get("success") == Some(&Value::Bool(false)))
-            {
+            if let Some(error) = value.get("error").filter(|_| value.get("success") == Some(&Value::Bool(false))) {
                 done["error"] = error.clone();
             }
             self.publish("session.command_done", done);
@@ -2505,9 +2347,7 @@ impl Session {
             }
             return;
         }
-        if response_id.starts_with(STEER_ID_PREFIX)
-            || response_id.starts_with(CLEAR_QUEUE_ID_PREFIX)
-        {
+        if response_id.starts_with(STEER_ID_PREFIX) || response_id.starts_with(CLEAR_QUEUE_ID_PREFIX) {
             self.queue_response(response_id, value);
             return;
         }
@@ -2522,8 +2362,7 @@ impl Session {
             self.end_turn_without_run(response_id);
             return;
         }
-        if reply == pi::Reply::Prompt && value.get("success").and_then(Value::as_bool) == Some(true)
-        {
+        if reply == pi::Reply::Prompt && value.get("success").and_then(Value::as_bool) == Some(true) {
             self.run_accepted(response_id);
         }
         // A state answer that arrives while the runtime is switching to this
@@ -2611,9 +2450,7 @@ impl Session {
             // storage, ownership, a damaged file) answers the same way to any
             // runtime started after it: restarting cannot help, so the session
             // fails at once with the runtime's reason.
-            if reply.is_handshake()
-                && matches!(self.status(), Status::Starting | Status::Recovering)
-            {
+            if reply.is_handshake() && matches!(self.status(), Status::Starting | Status::Recovering) {
                 self.fail("session-attach-failed", message, true);
                 return;
             }
@@ -2633,8 +2470,7 @@ impl Session {
                     *self
                         .model_list_error
                         .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner()) =
-                        Some(message.to_string());
+                        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(message.to_string());
                     self.publish_summary();
                     // No list to check a requested model against: the session
                     // stays on the runtime's own.
@@ -2779,9 +2615,7 @@ impl Session {
         let held = self
             .run_guard()
             .as_ref()
-            .filter(|run| {
-                run.client_message_id.as_deref() == Some(client_message_id) && !run.phase.started()
-            })
+            .filter(|run| run.client_message_id.as_deref() == Some(client_message_id) && !run.phase.started())
             .and_then(|run| run.prompt.clone().map(|prompt| (run.id.clone(), prompt)))
             .filter(|(_, prompt)| {
                 !prompt
@@ -2802,15 +2636,7 @@ impl Session {
             self.queued_turns
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .push_front(Queued {
-                    turn,
-                    prompt,
-                    row,
-                    steered: None,
-                    no_steer: true,
-                    held: true,
-                    prompted: false,
-                });
+                .push_front(Queued { turn, prompt, row, steered: None, no_steer: true, held: true, prompted: false });
             self.publish_summary();
         }
     }
@@ -2908,13 +2734,9 @@ impl Session {
 
     /// Load the transcript of the session's saved file into the host history.
     pub(crate) fn open_saved_history(&self) {
-        let Some(path) = self.saved_path() else {
-            return;
-        };
+        let Some(path) = self.saved_path() else { return };
         let started = Instant::now();
-        let Ok(messages) = saved_messages(Path::new(&path)) else {
-            return;
-        };
+        let Ok(messages) = saved_messages(Path::new(&path)) else { return };
         *self
             .saved_model
             .lock()
@@ -2923,14 +2745,9 @@ impl Session {
         self.import_history(&Value::Array(messages));
         // Last changed when the file was, as the saved-session list says.
         if let Ok(modified) = std::fs::metadata(&path).and_then(|meta| meta.modified()) {
-            let mut updated = self
-                .updated_at
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut updated = self.updated_at.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             if updated.is_none() {
-                *updated = Some(
-                    DateTime::<Utc>::from(modified).to_rfc3339_opts(SecondsFormat::Millis, true),
-                );
+                *updated = Some(DateTime::<Utc>::from(modified).to_rfc3339_opts(SecondsFormat::Millis, true));
             }
         }
         log(
@@ -2953,9 +2770,7 @@ impl Session {
         let message = messages.last()?;
         let role = message.get("role").and_then(Value::as_str)?;
         let stop = message.get("stopReason").and_then(Value::as_str);
-        let failed = message
-            .get("errorMessage")
-            .is_some_and(|error| !error.is_null());
+        let failed = message.get("errorMessage").is_some_and(|error| !error.is_null());
         // A trailing tool result or tool-using reply has no reply after it: the
         // file was cut off mid-turn, the same cut-off its closed calls show.
         let cut_off = role == "toolResult"
@@ -2990,19 +2805,21 @@ impl Session {
         let mut saved_attachments = Vec::new();
         let mut attachment_refs = Vec::new();
         for (index, message) in messages.iter().enumerate() {
-            let role = message.get("role").and_then(Value::as_str).unwrap_or("");
+            let role = message
+                .get("role")
+                .and_then(Value::as_str)
+                .unwrap_or("");
             // A tool's result belongs on the reply that called it, as it does
             // when the turn streams live (`add_to_step_reply`).
             if role == "toolResult" {
                 let call_id = message.get("toolCallId").and_then(Value::as_str);
-                let reply = rows.iter_mut().rev().find(|row: &&mut Value| {
-                    row.get("kind").and_then(Value::as_str) == Some("assistant")
-                });
+                let reply = rows
+                    .iter_mut()
+                    .rev()
+                    .find(|row: &&mut Value| row.get("kind").and_then(Value::as_str) == Some("assistant"));
                 if let (Some(call_id), Some(blocks)) = (
                     call_id,
-                    reply
-                        .and_then(|row| row.get_mut("blocks"))
-                        .and_then(Value::as_array_mut),
+                    reply.and_then(|row| row.get_mut("blocks")).and_then(Value::as_array_mut),
                 ) {
                     blocks.push(json!({
                         "type": "toolResult",
@@ -3020,11 +2837,7 @@ impl Session {
                 continue;
             }
             let blocks = reply_blocks(message);
-            let images = if role == "user" {
-                saved_images(message, index)
-            } else {
-                Vec::new()
-            };
+            let images = if role == "user" { saved_images(message, index) } else { Vec::new() };
             let text = blocks
                 .iter()
                 .filter_map(|block| {
@@ -3060,13 +2873,7 @@ impl Session {
                     })
                     .collect();
                 saved_attachments.extend(images.into_iter().map(|(id, mime_type, data)| {
-                    (
-                        id,
-                        AttachmentSource::Saved {
-                            mime_type,
-                            data: Arc::from(data),
-                        },
-                    )
+                    (id, AttachmentSource::Saved { mime_type, data: Arc::from(data) })
                 }));
                 attachment_refs.push((rows.len(), refs));
             }
@@ -3107,10 +2914,7 @@ impl Session {
         {
             // The saved file's images replace those of an earlier import; images
             // sent in this run stay, as their rows may still be on screen.
-            let mut attachments = self
-                .attachments
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut attachments = self.attachments.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             attachments.retain(|_, source| matches!(source, AttachmentSource::File { .. }));
             attachments.extend(saved_attachments);
         }
@@ -3120,10 +2924,7 @@ impl Session {
         if self.run_guard().is_none() {
             let seeded = Self::saved_last_run(messages);
             let changed = {
-                let mut last = self
-                    .last_run
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                let mut last = self.last_run.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
                 if last.is_none() {
                     *last = seeded;
                     last.is_some()
@@ -3156,10 +2957,7 @@ impl Session {
             .and_then(|row| row.get("text").and_then(Value::as_str))
             .map(|text| text.split_whitespace().collect::<Vec<_>>().join(" "));
         if let Some(first) = first.filter(|text| !text.is_empty()) {
-            let mut title = self
-                .title
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut title = self.title.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             if title.is_empty() {
                 *title = first.chars().take(80).collect();
             }
@@ -3432,7 +3230,9 @@ impl Session {
                             content.as_array().map(|blocks| {
                                 blocks
                                     .iter()
-                                    .filter_map(|block| block.get("text").and_then(Value::as_str))
+                                    .filter_map(|block| {
+                                        block.get("text").and_then(Value::as_str)
+                                    })
                                     .collect::<Vec<_>>()
                                     .join("")
                             })
@@ -3465,23 +3265,13 @@ impl Session {
                 // That lifecycle race changes neither the transcript nor this session, so it
                 // is not a session failure (the same rule the UI kept before the host).
                 if message.to_lowercase().contains("extension ctx is stale") {
-                    log(
-                        &self.home,
-                        "warn",
-                        "extension.stale_ctx",
-                        json!({ "session": self.id, "message": message }),
-                    );
+                    log(&self.home, "warn", "extension.stale_ctx", json!({ "session": self.id, "message": message }));
                     return;
                 }
                 // An extension's handler failed; the runtime carries on (the
                 // run is not interrupted). It is the runtime telling the person
                 // something, like any other notice, not a session error.
-                log(
-                    &self.home,
-                    "warn",
-                    "extension.error",
-                    json!({ "session": self.id, "message": message }),
-                );
+                log(&self.home, "warn", "extension.error", json!({ "session": self.id, "message": message }));
                 self.publish(
                     "session.notice",
                     json!({ "message": message, "level": "error", "source": "extension" }),
@@ -3717,15 +3507,11 @@ impl Session {
     }
 
     fn run_guard(&self) -> std::sync::MutexGuard<'_, Option<Run>> {
-        self.run
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.run.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn queue_guard(&self) -> std::sync::MutexGuard<'_, VecDeque<Queued>> {
-        self.queued_turns
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.queued_turns.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// The run in progress, if any.
@@ -3740,9 +3526,7 @@ impl Session {
 
     /// The user's message that started the run in progress.
     fn run_client_message(&self) -> Option<String> {
-        self.run_guard()
-            .as_ref()
-            .and_then(|run| run.client_message_id.clone())
+        self.run_guard().as_ref().and_then(|run| run.client_message_id.clone())
     }
 
     /// The prompt of the run in progress has reached the runtime.
@@ -3761,10 +3545,7 @@ impl Session {
     fn free_for_run(run: &Option<Run>, queue: &VecDeque<Queued>) -> bool {
         // A steer the last run did not use is still in the runtime's queue
         // until it is taken back; a prompt written before then would take it.
-        run.is_none()
-            && !queue
-                .iter()
-                .any(|item| item.prompted || item.steered.is_some())
+        run.is_none() && !queue.iter().any(|item| item.prompted || item.steered.is_some())
     }
 
     /// The session's status while it is up, from its run and what it waits on.
@@ -3826,10 +3607,7 @@ impl Session {
     /// (the message was displaced before anything followed it). Clients reload.
     fn take_user_row(&self, turn: &str) -> Option<Value> {
         let row = {
-            let mut history = self
-                .history
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut history = self.history.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             let last = history.last()?;
             if last.get("id").and_then(Value::as_str) != Some(&format!("{turn}:user")) {
                 return None;
@@ -3868,8 +3646,7 @@ impl Session {
     /// The runtime accepted the prompt of the run in progress.
     fn run_accepted(&self, client_message_id: &str) {
         if let Some(run) = self.run_guard().as_mut().filter(|run| {
-            run.phase == RunPhase::Sent
-                && run.client_message_id.as_deref() == Some(client_message_id)
+            run.phase == RunPhase::Sent && run.client_message_id.as_deref() == Some(client_message_id)
         }) {
             run.phase = RunPhase::Accepted;
         }
@@ -3890,9 +3667,7 @@ impl Session {
                     current.replying = false;
                     current.prompt = None;
                     current.row = None;
-                    Started::Ours {
-                        stop: current.stopping,
-                    }
+                    Started::Ours { stop: current.stopping }
                 }
                 _ => {
                     let counter = self.next_message.fetch_add(1, Ordering::Relaxed) + 1;
@@ -3918,16 +3693,8 @@ impl Session {
                     self.displace_prompt(mine);
                 }
                 self.clear_reply();
-                log(
-                    &self.home,
-                    "info",
-                    "run.runtime_started",
-                    json!({ "session": self.id, "turnId": id }),
-                );
-                self.publish(
-                    "turn.start",
-                    json!({ "turnId": id, "phase": "running", "origin": "runtime" }),
-                );
+                log(&self.home, "info", "run.runtime_started", json!({ "session": self.id, "turnId": id }));
+                self.publish("turn.start", json!({ "turnId": id, "phase": "running", "origin": "runtime" }));
             }
         }
         self.sync_status();
@@ -3954,10 +3721,7 @@ impl Session {
             "run.prompt_displaced",
             json!({ "session": self.id, "turnId": mine.id, "clientMessageId": client, "prompted": prompted, "stopped": mine.stopping }),
         );
-        self.publish(
-            "turn.end",
-            json!({ "turnId": mine.id, "clientMessageId": client, "status": "queued" }),
-        );
+        self.publish("turn.end", json!({ "turnId": mine.id, "clientMessageId": client, "status": "queued" }));
         if mine.stopping {
             // Stop was asked for this message: it does not run. A prompt the
             // runtime still has is dropped when it answers.
@@ -4022,9 +3786,10 @@ impl Session {
         let stopped = self.tombstoned(client_message_id);
         let answer = {
             let mut queue = self.queue_guard();
-            let Some(at) = queue.iter().position(|item| {
-                item.prompted && item.client_message_id() == Some(client_message_id)
-            }) else {
+            let Some(at) = queue
+                .iter()
+                .position(|item| item.prompted && item.client_message_id() == Some(client_message_id))
+            else {
                 return false;
             };
             if !success {
@@ -4059,38 +3824,20 @@ impl Session {
                 } else {
                     let item = queue.remove(at).expect("position is in the queue");
                     let row = item.row.map(|row| Self::stamped_row(row, &item.turn));
-                    let mut opened = Run::user(
-                        &item.turn,
-                        client_message_id,
-                        None,
-                        item.prompt,
-                        None,
-                        RunPhase::Accepted,
-                    );
+                    let mut opened = Run::user(&item.turn, client_message_id, None, item.prompt, None, RunPhase::Accepted);
                     opened.stopping = stopped;
                     *run = Some(opened);
                     if let Some(row) = row.clone() {
                         self.push_history(row);
                     }
-                    Answer::Started {
-                        turn: item.turn,
-                        row,
-                    }
+                    Answer::Started { turn: item.turn, row }
                 }
             }
         };
         log(
             &self.home,
-            if matches!(answer, Answer::Overlap) {
-                "warn"
-            } else {
-                "info"
-            },
-            if matches!(answer, Answer::Overlap) {
-                "run.overlap"
-            } else {
-                "run.displaced_answered"
-            },
+            if matches!(answer, Answer::Overlap) { "warn" } else { "info" },
+            if matches!(answer, Answer::Overlap) { "run.overlap" } else { "run.displaced_answered" },
             json!({ "session": self.id, "clientMessageId": client_message_id, "success": success, "disposition": disposition, "stopped": stopped }),
         );
         match answer {
@@ -4130,9 +3877,7 @@ impl Session {
             let mut run = self.run_guard();
             match run.as_mut() {
                 None => Stop::Nothing,
-                Some(current) if current.phase == RunPhase::Starting => {
-                    Stop::Parked(run.take().expect("checked"))
-                }
+                Some(current) if current.phase == RunPhase::Starting => Stop::Parked(run.take().expect("checked")),
                 Some(current) => {
                     current.stopping = true;
                     current.stop_error = None;
@@ -4172,10 +3917,7 @@ impl Session {
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
         cancelled.retain(|_, until| *until > now);
-        cancelled.insert(
-            client_message_id.to_string(),
-            now + Duration::from_secs(300),
-        );
+        cancelled.insert(client_message_id.to_string(), now + Duration::from_secs(300));
     }
 
     fn tombstoned(&self, client_message_id: &str) -> bool {
@@ -4493,9 +4235,9 @@ impl Session {
             .map_err(|error| ApiError::internal(format!("Could not store attachments: {error}")))?;
         let mut stored = Vec::with_capacity(attachments.len());
         for attachment in attachments {
-            let bytes = STANDARD
-                .decode(&attachment.data)
-                .map_err(|_| ApiError::bad_request("Attachment data must be canonical base64"))?;
+            let bytes = STANDARD.decode(&attachment.data).map_err(|_| {
+                ApiError::bad_request("Attachment data must be canonical base64")
+            })?;
             if bytes.is_empty() {
                 return Err(ApiError::bad_request("Attachments must not be empty"));
             }
@@ -4508,9 +4250,8 @@ impl Session {
             };
             let id = format!("att-{}", random_id());
             let path = directory.join(format!("{id}.{extension}"));
-            std::fs::write(&path, &bytes).map_err(|error| {
-                ApiError::internal(format!("Could not store attachment: {error}"))
-            })?;
+            std::fs::write(&path, &bytes)
+                .map_err(|error| ApiError::internal(format!("Could not store attachment: {error}")))?;
             // The row names the image by id; where it is stored stays in the host.
             stored.push(json!({
                 "id": id,
@@ -4521,13 +4262,7 @@ impl Session {
             self.attachments
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .insert(
-                    id,
-                    AttachmentSource::File {
-                        path,
-                        mime_type: attachment.mime_type.clone(),
-                    },
-                );
+                .insert(id, AttachmentSource::File { path, mime_type: attachment.mime_type.clone() });
         }
         Ok(stored)
     }
@@ -4542,12 +4277,7 @@ impl Session {
             .get(id)
             .cloned()
             .ok_or_else(|| {
-                ApiError::new(
-                    axum::http::StatusCode::NOT_FOUND,
-                    "attachment-not-found",
-                    "No such attachment",
-                    false,
-                )
+                ApiError::new(axum::http::StatusCode::NOT_FOUND, "attachment-not-found", "No such attachment", false)
             })?;
         match source {
             AttachmentSource::File { path, mime_type } => {
@@ -4673,10 +4403,7 @@ impl Session {
         // Whether the runtime is still being started: the prompt is parked
         // until its handshake ends (`flush_parked_prompt`).
         let starting = resume
-            || matches!(
-                self.status(),
-                Status::Pending | Status::Starting | Status::Recovering
-            )
+            || matches!(self.status(), Status::Pending | Status::Starting | Status::Recovering)
             || self.model_state() != "ready";
         // The message starts a run only when none is in progress, whoever
         // started that one. Decided and claimed at once, under the same locks
@@ -4687,11 +4414,7 @@ impl Session {
             if Self::free_for_run(&run, &queue) {
                 let row = Self::stamped_row(row, &message_id);
                 self.push_history(row.clone());
-                let phase = if starting {
-                    RunPhase::Starting
-                } else {
-                    RunPhase::Claimed
-                };
+                let phase = if starting { RunPhase::Starting } else { RunPhase::Claimed };
                 *run = Some(Run::user(
                     &message_id,
                     client_message_id,
@@ -4785,14 +4508,10 @@ impl Session {
         // handshake writes it; a handshake that ended since `starting` was read
         // has already looked, so it is written here (at most once either way).
         let mut waiting = false;
-        if !matches!(self.status(), Status::Starting | Status::Recovering)
-            && self.model_state() == "ready"
-        {
+        if !matches!(self.status(), Status::Starting | Status::Recovering) && self.model_state() == "ready" {
             match self.write_prompt(&message_id) {
                 // A run the runtime started took its place: the message waits in the queue.
-                Ok(written) => {
-                    waiting = !written && self.run_id().as_deref() != Some(message_id.as_str())
-                }
+                Ok(written) => waiting = !written && self.run_id().as_deref() != Some(message_id.as_str()),
                 Err(error) => {
                     self.fail(error.code, &error.message, error.retryable);
                     messages.remove(client_message_id);
@@ -4930,15 +4649,7 @@ impl Session {
         self.queued_turns
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .push_front(Queued {
-                turn,
-                prompt,
-                row: None,
-                steered: None,
-                no_steer: true,
-                held: false,
-                prompted: false,
-            });
+            .push_front(Queued { turn, prompt, row: None, steered: None, no_steer: true, held: false, prompted: false });
         self.queue_paused.store(false, Ordering::SeqCst);
         self.start_queued_turn();
         self.publish_summary();
@@ -5026,8 +4737,11 @@ impl Session {
                     return Ok(json!({ "messages": [] }));
                 }
                 Status::Starting | Status::Recovering => {
-                    let _ =
-                        tokio::time::timeout(Duration::from_secs(10), self.ready.notified()).await;
+                    let _ = tokio::time::timeout(
+                        Duration::from_secs(10),
+                        self.ready.notified(),
+                    )
+                    .await;
                 }
                 _ => {}
             }
@@ -5117,11 +4831,7 @@ impl Session {
 
     /// Change this session's model: the runtime's `set_model`, nothing else.
     /// A refusal is this command's result only; the session keeps its model.
-    pub async fn select_model(
-        self: &Arc<Self>,
-        provider: &str,
-        model: &str,
-    ) -> Result<Value, ApiError> {
+    pub async fn select_model(self: &Arc<Self>, provider: &str, model: &str) -> Result<Value, ApiError> {
         // Before the runtime answered, the choice waits for it like the pick a
         // new conversation was created with.
         if !self.model_answered.load(Ordering::SeqCst) || !self.runtime_live() {
@@ -5324,11 +5034,7 @@ impl Session {
                 return Some(model);
             }
             // Kept across a configuration re-read: the model it already had.
-            let current = self
-                .model
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner())
-                .clone();
+            let current = self.model.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
             if let Some(model) = current.filter(|model| is_model(model, &provider, &id)) {
                 return Some(model);
             }
@@ -5336,10 +5042,7 @@ impl Session {
         if self.fresh.load(Ordering::SeqCst) {
             return known.start_model();
         }
-        let history = self
-            .history
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let history = self.history.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         history
             .iter()
             .rev()
@@ -5349,21 +5052,10 @@ impl Session {
                 Some((provider.to_string(), id.to_string()))
             })
             .or_else(|| {
-                let saved = self
-                    .saved_model
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner())
-                    .clone()?;
-                Some((
-                    saved.get("provider")?.as_str()?.to_string(),
-                    saved.get("id")?.as_str()?.to_string(),
-                ))
+                let saved = self.saved_model.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()?;
+                Some((saved.get("provider")?.as_str()?.to_string(), saved.get("id")?.as_str()?.to_string()))
             })
-            .map(|(provider, id)| {
-                known
-                    .find(&provider, &id)
-                    .unwrap_or_else(|| json!({ "provider": provider, "id": id }))
-            })
+            .map(|(provider, id)| known.find(&provider, &id).unwrap_or_else(|| json!({ "provider": provider, "id": id })))
             // A saved file that names no model (written by an older version) is
             // opened on the model a runtime starts with, as the runtimes last answered.
             .or_else(|| known.start_model())
@@ -5372,11 +5064,7 @@ impl Session {
     /// The session's runtime's list once it answered; until then the latest
     /// list any runtime answered (every runtime reads the same configuration).
     fn models_view(&self) -> Vec<Value> {
-        let own = self
-            .models
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clone();
+        let own = self.models.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone();
         if own.is_empty() && !self.model_answered.load(Ordering::SeqCst) {
             return self.config.known.list();
         }
@@ -5392,8 +5080,7 @@ impl Session {
         *self
             .requested_model
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) =
-            Some((provider.to_string(), id.to_string()));
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((provider.to_string(), id.to_string()));
         // Without a runtime the pick waits on the session; the next runtime
         // takes it (`install_runtime`).
         if self.runtime_live() {
@@ -5440,10 +5127,7 @@ impl Session {
         }
         let request = self.request_id();
         if self
-            .write_command(pi::command::with_id(
-                pi::command::set_model(&provider, &id),
-                &request,
-            ))
+            .write_command(pi::command::with_id(pi::command::set_model(&provider, &id), &request))
             .is_err()
         {
             self.pick_settled();
@@ -5531,12 +5215,7 @@ impl Session {
             return;
         }
         if std::fs::remove_file(&path).is_ok() {
-            log(
-                &self.home,
-                "info",
-                "session.discarded",
-                json!({ "session": self.id }),
-            );
+            log(&self.home, "info", "session.discarded", json!({ "session": self.id }));
             return;
         }
         // The runtime was just terminated; on Windows its handle can outlive
@@ -5816,12 +5495,7 @@ impl Session {
         if !matches!(self.status(), Status::Pending) || !self.fresh.load(Ordering::SeqCst) {
             return;
         }
-        log(
-            &self.home,
-            "info",
-            "session.attach_early",
-            json!({ "session": self.id }),
-        );
+        log(&self.home, "info", "session.attach_early", json!({ "session": self.id }));
         self.set_status(Status::Starting);
         self.start();
     }
@@ -5855,11 +5529,7 @@ impl Session {
             .write(true)
             .open(&self.lease_path)
         {
-            self.fail(
-                "internal",
-                &format!("Could not create the runtime lease: {error}"),
-                false,
-            );
+            self.fail("internal", &format!("Could not create the runtime lease: {error}"), false);
             return;
         }
         self.spawn_runtime(true);
@@ -5911,12 +5581,8 @@ impl Session {
         let cold = self.cold_start_next.swap(false, Ordering::SeqCst);
         if let Some(pool) = self.config.warm.get().filter(|_| !cold) {
             let before = pool.status();
-            if let Some(crate::runtime::warm::Taken {
-                runtime,
-                matched,
-                attaching,
-                state,
-            }) = pool.take(event_tx.clone(), Path::new(&self.runtime_cwd()), !has_file)
+            if let Some(crate::runtime::warm::Taken { runtime, matched, attaching, state }) =
+                pool.take(event_tx.clone(), Path::new(&self.runtime_cwd()), !has_file)
             {
                 if !has_file {
                     self.adopt_runtime_session(state.as_ref());
@@ -5924,8 +5590,7 @@ impl Session {
                 *self
                     .warm_attach
                     .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner()) =
-                    Some((attaching, Instant::now()));
+                    .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((attaching, Instant::now()));
                 log(
                     &self.home,
                     "info",
@@ -5983,8 +5648,7 @@ impl Session {
                     *self
                         .warm_attach
                         .lock()
-                        .unwrap_or_else(|poisoned| poisoned.into_inner()) =
-                        Some((booting, Instant::now()));
+                        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((booting, Instant::now()));
                 }
                 self.install_runtime(runtime, event_rx);
                 true
@@ -6071,13 +5735,11 @@ impl Session {
         {
             self.pick_pending.store(true, Ordering::SeqCst);
         }
-        self.known_generation
-            .store(self.config.known.generation(), Ordering::SeqCst);
+        self.known_generation.store(self.config.known.generation(), Ordering::SeqCst);
         *self
             .started_environment
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) =
-            self.config.environment_fingerprint();
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = self.config.environment_fingerprint();
         self.set_list(&self.models, Vec::new());
         self.set_list(&self.thinking_levels, Vec::new());
         *self
@@ -6183,10 +5845,7 @@ impl Session {
     /// open approvals and questions expire, and the runtime is let go (a Stop
     /// has nothing left to reach). Reopening the session starts a new one.
     fn fail(&self, code: &str, message: &str, retryable: bool) {
-        if matches!(
-            self.status(),
-            Status::Error | Status::Stopped | Status::Cancelled
-        ) {
+        if matches!(self.status(), Status::Error | Status::Stopped | Status::Cancelled) {
             return;
         }
         log(
@@ -6223,10 +5882,7 @@ impl Session {
         }
         self.end_active_turn(json!({ "status": "failed", "reason": code }));
         self.cancel_pending(code);
-        self.commands
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clear();
+        self.commands.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clear();
         // Events of the released runtime (its exit) must not reach a failed session.
         self.runtime_generation.fetch_add(1, Ordering::SeqCst);
         let runtime = self
@@ -6295,14 +5951,7 @@ impl Session {
                     if let Some(row) = row.clone() {
                         self.push_history(row);
                     }
-                    *run = Some(Run::user(
-                        &item.turn,
-                        &client,
-                        None,
-                        item.prompt,
-                        row.clone(),
-                        RunPhase::Claimed,
-                    ));
+                    *run = Some(Run::user(&item.turn, &client, None, item.prompt, row.clone(), RunPhase::Claimed));
                     (item.turn, row.is_some())
                 })
             }
@@ -6323,15 +5972,7 @@ impl Session {
             // Lock order is queue, then run: take the run first, on its own.
             let taken = self.run_guard().take_if(|run| run.id == turn);
             if let Some(prompt) = taken.and_then(|run| run.prompt) {
-                self.queue_guard().push_front(Queued {
-                    turn,
-                    prompt,
-                    row: None,
-                    steered: None,
-                    no_steer: true,
-                    held: false,
-                    prompted: false,
-                });
+                self.queue_guard().push_front(Queued { turn, prompt, row: None, steered: None, no_steer: true, held: false, prompted: false });
             }
             self.fail(error.code, &error.message, error.retryable);
         }
@@ -6389,12 +6030,7 @@ impl Session {
         match event {
             RuntimeEvent::Line(value) => self.handle_runtime_line(value),
             RuntimeEvent::Stderr(line) => {
-                log(
-                    &self.home,
-                    "debug",
-                    "runtime.stderr",
-                    json!({ "line": line }),
-                );
+                log(&self.home, "debug", "runtime.stderr", json!({ "line": line }));
             }
             RuntimeEvent::ParseError(message) => {
                 log(
@@ -6403,6 +6039,7 @@ impl Session {
                     "runtime.parse_error",
                     json!({ "message": message }),
                 );
+
             }
             RuntimeEvent::IoError(message) => {
                 if !matches!(self.status(), Status::Stopped) {
@@ -6419,16 +6056,10 @@ impl Session {
                 // The hold on the warm pool was for this runtime attaching, and it
                 // went down with it. Kept, it would make the runtime this session
                 // starts next wait for the pool, that is, for itself, forever.
-                self.warm_attach
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner())
-                    .take();
+                self.warm_attach.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take();
                 // Commands still open went down with the runtime: none of them
                 // will answer, and none of their effects can be assumed.
-                self.commands
-                    .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner())
-                    .clear();
+                self.commands.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clear();
                 // A runtime is started for a session someone uses. One that dies
                 // after it came up (it answered) while its session waits for
                 // nobody (idle, nothing queued, no client shows or follows it) is
@@ -6459,7 +6090,9 @@ impl Session {
                     let finalize = self.run_reached_runtime()
                         || matches!(
                             status,
-                            Status::Running | Status::WaitingApproval | Status::WaitingQuestion
+                            Status::Running
+                                | Status::WaitingApproval
+                                | Status::WaitingQuestion
                         );
                     if finalize {
                         self.release_flow_hold.store(true, Ordering::SeqCst);
@@ -6481,9 +6114,8 @@ impl Session {
                             *self
                                 .failed_turn
                                 .lock()
-                                .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(
-                                json!({ "clientMessageId": id, "text": failed_text.unwrap_or_default() }),
-                            );
+                                .unwrap_or_else(|poisoned| poisoned.into_inner()) =
+                                Some(json!({ "clientMessageId": id, "text": failed_text.unwrap_or_default() }));
                         }
                         self.cancel_pending("runtime-exited");
                         self.queue_paused.store(true, Ordering::SeqCst);
@@ -6530,19 +6162,15 @@ fn session_file_unused(path: &Path) -> bool {
     let Ok(text) = std::fs::read_to_string(path) else {
         return false;
     };
-    text.lines()
-        .filter(|line| !line.trim().is_empty())
-        .all(|line| {
-            let Ok(value) = serde_json::from_str::<Value>(line) else {
-                return false;
-            };
-            !matches!(
-                value.get("type").and_then(Value::as_str),
-                Some(
-                    "message" | "custom_message" | "compaction" | "branch_summary" | "session_info"
-                )
-            )
-        })
+    text.lines().filter(|line| !line.trim().is_empty()).all(|line| {
+        let Ok(value) = serde_json::from_str::<Value>(line) else {
+            return false;
+        };
+        !matches!(
+            value.get("type").and_then(Value::as_str),
+            Some("message" | "custom_message" | "compaction" | "branch_summary" | "session_info")
+        )
+    })
 }
 
 fn same_session_file(left: &str, right: &str) -> bool {
@@ -6616,11 +6244,7 @@ pub struct IdleLimits {
 impl IdleLimits {
     /// The same limit for everything.
     pub fn all(ttl: Duration) -> Self {
-        Self {
-            idle: ttl,
-            pending: ttl,
-            released_hold: ttl,
-        }
+        Self { idle: ttl, pending: ttl, released_hold: ttl }
     }
 }
 
@@ -6694,12 +6318,8 @@ impl SessionManager {
         events: Option<Arc<crate::events::EventHub>>,
     ) -> Self {
         let providers = Arc::new(crate::provider_answers::ProviderAnswers::new());
-        let runs = Arc::new(crate::run_marks::RunMarks::new(Some(
-            home.join("session-runs.json"),
-        )));
-        let waiting = Arc::new(crate::waiting_messages::WaitingMessages::new(Some(
-            home.join("waiting-messages.json"),
-        )));
+        let runs = Arc::new(crate::run_marks::RunMarks::new(Some(home.join("session-runs.json"))));
+        let waiting = Arc::new(crate::waiting_messages::WaitingMessages::new(Some(home.join("waiting-messages.json"))));
         let config = std::sync::OnceLock::new();
         let prepare = Arc::new(std::sync::OnceLock::new());
         if let Some(spec) = spec {
@@ -6741,10 +6361,7 @@ impl SessionManager {
     /// The Git Bash runtimes are given (`JOUZU_LAUNCHER_BASH`), as at their spawn.
     pub fn runtime_bash(&self) -> Option<PathBuf> {
         let config = self.config()?;
-        config
-            .bash
-            .clone()
-            .or_else(|| config.managed.as_deref().and_then(find_bash))
+        config.bash.clone().or_else(|| config.managed.as_deref().and_then(find_bash))
     }
 
     /// Set once by the host when it starts, before the warm runtime: the Jouzu
@@ -6795,12 +6412,7 @@ impl SessionManager {
         events: Option<Arc<crate::events::EventHub>>,
     ) -> Self {
         let mut manager = Self::new(None, home, runtime_home, None, replay_limit, None);
-        manager.managed = Some(ManagedRuntime {
-            root: managed,
-            bash,
-            replay_limit,
-            events,
-        });
+        manager.managed = Some(ManagedRuntime { root: managed, bash, replay_limit, events });
         manager
     }
 
@@ -6813,11 +6425,7 @@ impl SessionManager {
         }
         let managed = self.managed.as_ref()?;
         // Files of an installation that is not `ready` may be half written.
-        if self
-            .installation
-            .get()
-            .is_some_and(|installation| !installation.is_ready())
-        {
+        if self.installation.get().is_some_and(|installation| !installation.is_ready()) {
             return None;
         }
         let spec = RuntimeSpec::from_managed(&managed.root)?;
@@ -6862,19 +6470,16 @@ impl SessionManager {
     /// `bootstrap.mjs`), for tools that load the runtime's own packages.
     pub fn runtime_app(&self) -> Option<PathBuf> {
         let script = PathBuf::from(self.config()?.spec.args.first()?);
-        (script.file_name()? == "bootstrap.mjs")
-            .then(|| script.parent().map(Path::to_path_buf))
-            .flatten()
+        (script.file_name()? == "bootstrap.mjs").then(|| script.parent().map(Path::to_path_buf)).flatten()
     }
 
     pub fn node_executable(&self) -> Option<PathBuf> {
-        self.config().map(|config| config.spec.program.clone())
+        self.config()
+            .map(|config| config.spec.program.clone())
     }
 
     fn preferences_path(&self) -> PathBuf {
-        self.runtime_home
-            .join("state")
-            .join("session-preferences.json")
+        self.runtime_home.join("state").join("session-preferences.json")
     }
 
     fn recent_path(&self) -> PathBuf {
@@ -7099,10 +6704,7 @@ impl SessionManager {
             let Some(message) = value.get("message") else {
                 continue;
             };
-            let role = message
-                .get("role")
-                .and_then(Value::as_str)
-                .unwrap_or_default();
+            let role = message.get("role").and_then(Value::as_str).unwrap_or_default();
             if role == "toolResult" {
                 if let (Some(started), Some(ended)) = (previous, entry_ts) {
                     tool_ms += ended.saturating_sub(started).max(0) as u64;
@@ -7116,9 +6718,10 @@ impl SessionManager {
                     .and_then(|usage| usage.get("output"))
                     .and_then(Value::as_u64)
                     .unwrap_or(0);
-                if let (Some(started), Some(ended)) =
-                    (message.get("timestamp").and_then(Value::as_i64), entry_ts)
-                {
+                if let (Some(started), Some(ended)) = (
+                    message.get("timestamp").and_then(Value::as_i64),
+                    entry_ts,
+                ) {
                     model_ms += ended.saturating_sub(started).max(0) as u64;
                 }
             }
@@ -7135,8 +6738,7 @@ impl SessionManager {
         }))
     }
 
-    pub fn flow_reports(&self, session_path: &str) -> Result<Vec<Value>, ApiError> {
-        let path = self.session_file(session_path)?;
+    pub fn flow_reports(&self, session_path: &str) -> Result<Vec<Value>, ApiError> {        let path = self.session_file(session_path)?;
         let file = std::fs::File::open(path)
             .map_err(|error| ApiError::internal(format!("Could not read the session: {error}")))?;
         let reader = std::io::BufReader::new(std::io::Read::take(file, 32 * 1024 * 1024));
@@ -7239,10 +6841,7 @@ impl SessionManager {
             let Some(workspace) = self.workspace_value(path) else {
                 continue;
             };
-            if values
-                .iter()
-                .any(|known| known.get("path") == workspace.get("path"))
-            {
+            if values.iter().any(|known| known.get("path") == workspace.get("path")) {
                 continue;
             }
             values.push(workspace);
@@ -7279,10 +6878,7 @@ impl SessionManager {
             let Some(value) = self.workspace_value(path) else {
                 continue;
             };
-            if workspaces
-                .iter()
-                .any(|known| known.get("path") == value.get("path"))
-            {
+            if workspaces.iter().any(|known| known.get("path") == value.get("path")) {
                 continue;
             }
             workspaces.push(value);
@@ -7333,9 +6929,7 @@ impl SessionManager {
         let temp = path.with_extension("json.tmp");
         std::fs::write(&temp, bytes)
             .and_then(|_| std::fs::rename(&temp, &path))
-            .map_err(|error| {
-                ApiError::internal(format!("Could not write session preferences: {error}"))
-            })
+            .map_err(|error| ApiError::internal(format!("Could not write session preferences: {error}")))
     }
 
     pub fn update_session(
@@ -7354,9 +6948,7 @@ impl SessionManager {
         let path = PathBuf::from(session_path)
             .canonicalize()
             .map_err(|_| ApiError::bad_request("Unknown session path"))?;
-        if !path.starts_with(&root)
-            || path.extension().and_then(|value| value.to_str()) != Some("jsonl")
-        {
+        if !path.starts_with(&root) || path.extension().and_then(|value| value.to_str()) != Some("jsonl") {
             return Err(ApiError::bad_request("Unknown session path"));
         }
         let key = canonical_path(&path.to_string_lossy());
@@ -7384,11 +6976,7 @@ impl SessionManager {
                     Some(value.chars().take(80).collect())
                 };
             }
-            (
-                preference.pinned,
-                preference.archived,
-                preference.title.clone(),
-            )
+            (preference.pinned, preference.archived, preference.title.clone())
         };
         self.write_preferences(&preferences)?;
         Ok(json!({
@@ -7467,7 +7055,8 @@ impl SessionManager {
                     || matches!(
                         session.status(),
                         Status::Idle | Status::Error | Status::Stopped | Status::Cancelled
-                    ) && session.subscriber_count() == 0
+                    )
+                        && session.subscriber_count() == 0
                         && !held.contains(id)
                         && session.last_activity().elapsed() >= limits.idle;
                 let pending = session.status() == Status::Pending
@@ -7764,15 +7353,8 @@ impl SessionManager {
                 session.publish_summary();
             }
         }
-        if let Some(left) = before
-            .filter(|before| before != session_id)
-            .and_then(|before| self.get(&before))
-        {
-            let _ = left
-                .viewers
-                .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |count| {
-                    count.checked_sub(1)
-                });
+        if let Some(left) = before.filter(|before| before != session_id).and_then(|before| self.get(&before)) {
+            let _ = left.viewers.fetch_update(Ordering::SeqCst, Ordering::SeqCst, |count| count.checked_sub(1));
         }
     }
 
@@ -7892,10 +7474,7 @@ impl SessionManager {
         // the sidebar must file it there. When that folder is gone the session
         // cannot run anywhere else, so it is refused, never moved (#174).
         let saved_folder = session_path.as_deref().and_then(session_header_cwd);
-        if let Some(folder) = saved_folder
-            .as_deref()
-            .filter(|folder| !Path::new(folder).is_dir())
-        {
+        if let Some(folder) = saved_folder.as_deref().filter(|folder| !Path::new(folder).is_dir()) {
             return Err(ApiError::new(
                 axum::http::StatusCode::CONFLICT,
                 "session-folder-missing",
@@ -7910,9 +7489,7 @@ impl SessionManager {
             return Err(ApiError::bad_request("workspacePath must be a folder"));
         }
         let key = key.unwrap_or_else(|| {
-            session_path
-                .clone()
-                .unwrap_or_else(|| format!("new-{}", random_id()))
+            session_path.clone().unwrap_or_else(|| format!("new-{}", random_id()))
         });
         // What only the host knew about the conversation's last message (it got
         // no reply) is not in the file; a session that replaces an ended one
@@ -7943,10 +7520,7 @@ impl SessionManager {
             if let Some(requested_id) = session_path.as_deref().and_then(session_header_id) {
                 let twin = sessions.values().find(|session| {
                     if same_file(session)
-                        || matches!(
-                            session.status(),
-                            Status::Stopped | Status::Cancelled | Status::Error
-                        )
+                        || matches!(session.status(), Status::Stopped | Status::Cancelled | Status::Error)
                     {
                         return false;
                     }
@@ -7955,8 +7529,7 @@ impl SessionManager {
                         .lock()
                         .unwrap_or_else(|poisoned| poisoned.into_inner())
                         .clone();
-                    path.and_then(|path| session_header_id(&path)).as_deref()
-                        == Some(requested_id.as_str())
+                    path.and_then(|path| session_header_id(&path)).as_deref() == Some(requested_id.as_str())
                 });
                 if let Some(twin) = twin {
                     let other = twin
@@ -8006,10 +7579,7 @@ impl SessionManager {
             // The installation is under the host home; Jouzu's data may be elsewhere.
             let node = managed_node_path(&self.home);
             let message = if !node.is_file() {
-                format!(
-                    "Jouzu's bundled Node.js is missing ({}). Reinstall Jouzu to restore it.",
-                    node.display()
-                )
+                format!("Jouzu's bundled Node.js is missing ({}). Reinstall Jouzu to restore it.", node.display())
             } else {
                 "Jouzu's bundled runtime is missing. Reinstall Jouzu to restore it.".to_string()
             };
@@ -8054,8 +7624,7 @@ impl SessionManager {
             *session
                 .start_folder
                 .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner()) =
-                Some(self.folder_text(&workspace));
+                .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(self.folder_text(&workspace));
         }
         {
             let mut sessions = self
@@ -8070,8 +7639,7 @@ impl SessionManager {
                 *session
                     .saved_model
                     .lock()
-                    .unwrap_or_else(|poisoned| poisoned.into_inner()) =
-                    saved_last_model(Path::new(&path));
+                    .unwrap_or_else(|poisoned| poisoned.into_inner()) = saved_last_model(Path::new(&path));
             }
         }
         if matches!(status, Status::Starting) {
@@ -8116,9 +7684,7 @@ impl SessionManager {
                         program: spawn.spec.program.clone(),
                         args: spawn.spec.args.clone(),
                         env: spawn.environment(None, None)?,
-                        workspace: workspace
-                            .map(Path::to_path_buf)
-                            .unwrap_or_else(|| scratch.clone()),
+                        workspace: workspace.map(Path::to_path_buf).unwrap_or_else(|| scratch.clone()),
                         low_priority: true,
                     })
                 },
@@ -8136,9 +7702,7 @@ impl SessionManager {
         if let Some(preparer) = config.prepare.get() {
             pool.prepare_with(preparer.clone());
         }
-        config
-            .known
-            .read_reports_in(config.runtime_home.join("agent"));
+        config.known.read_reports_in(config.runtime_home.join("agent"));
         pool.fill();
         log(&config.home, "info", "runtime.warm_start", pool.status());
         // The app is starting and its loading screen waits for this runtime.
@@ -8152,11 +7716,7 @@ impl SessionManager {
     /// has: the warm runtime's, else its latest session's, else the plain form.
     pub fn folder_text(&self, workspace: &Path) -> String {
         if let Some(pool) = self.warm_runtime() {
-            if let Some(known) = pool
-                .folders()
-                .into_iter()
-                .find(|folder| same_place(folder, workspace))
-            {
+            if let Some(known) = pool.folders().into_iter().find(|folder| same_place(folder, workspace)) {
                 return known.to_string_lossy().into_owned();
             }
         }
@@ -8164,12 +7724,7 @@ impl SessionManager {
         let latest = self
             .persisted_files(Some(&plain), false)
             .into_iter()
-            .filter_map(|entry| {
-                entry
-                    .get("sessionPath")
-                    .and_then(Value::as_str)
-                    .map(str::to_string)
-            })
+            .filter_map(|entry| entry.get("sessionPath").and_then(Value::as_str).map(str::to_string))
             .find_map(|path| session_header_cwd(&path));
         match latest {
             Some(text) if same_place(Path::new(&text), workspace) => text,
@@ -8265,9 +7820,7 @@ impl SessionManager {
     }
 
     pub fn warm_runtime(&self) -> Option<Arc<WarmPool>> {
-        self.config
-            .get()
-            .and_then(|config| config.warm.get().cloned())
+        self.config.get().and_then(|config| config.warm.get().cloned())
     }
 
     pub fn stop_all(&self) {
@@ -8578,11 +8131,7 @@ mod environment_tests {
 
     fn config(runtime_home: &Path) -> SessionConfig {
         SessionConfig {
-            spec: RuntimeSpec {
-                program: PathBuf::from("node"),
-                args: Vec::new(),
-                env: Vec::new(),
-            },
+            spec: RuntimeSpec { program: PathBuf::from("node"), args: Vec::new(), env: Vec::new() },
             home: runtime_home.to_path_buf(),
             runtime_home: runtime_home.to_path_buf(),
             bash: None,
@@ -8610,10 +8159,7 @@ mod environment_tests {
         let home = tempfile::tempdir().unwrap();
         std::fs::write(home.path().join("launcher-environment.bin"), b"broken").unwrap();
         let error = config(home.path()).environment(None, None).unwrap_err();
-        assert!(
-            error.contains("saved environment variables could not be read"),
-            "{error}"
-        );
+        assert!(error.contains("saved environment variables could not be read"), "{error}");
     }
 
     /// Issue #63: warm and session runtimes carry the variables saved in
@@ -8623,32 +8169,12 @@ mod environment_tests {
     fn saved_variables_reach_the_next_runtime() {
         let home = tempfile::tempdir().unwrap();
         let config = config(home.path());
-        assert_eq!(
-            value(&config.environment(None, None).unwrap(), "SHISA_API_KEY"),
-            None
-        );
-        let entry = |name: &str, value: &str| crate::environment::Entry {
-            name: name.into(),
-            value: value.into(),
-            enabled: true,
-        };
-        crate::environment::save(
-            home.path(),
-            &[
-                entry("SHISA_API_KEY", "saved"),
-                entry("JOUZU_NO_UPDATE", "0"),
-            ],
-        )
-        .unwrap();
+        assert_eq!(value(&config.environment(None, None).unwrap(), "SHISA_API_KEY"), None);
+        let entry = |name: &str, value: &str| crate::environment::Entry { name: name.into(), value: value.into(), enabled: true };
+        crate::environment::save(home.path(), &[entry("SHISA_API_KEY", "saved"), entry("JOUZU_NO_UPDATE", "0")]).unwrap();
         let environment = config.environment(Some("s1"), None).unwrap();
-        assert_eq!(
-            value(&environment, "SHISA_API_KEY").as_deref(),
-            Some("saved")
-        );
+        assert_eq!(value(&environment, "SHISA_API_KEY").as_deref(), Some("saved"));
         assert_eq!(value(&environment, "JOUZU_NO_UPDATE").as_deref(), Some("1"));
-        assert_eq!(
-            value(&environment, "JOUZU_HOME"),
-            Some(home.path().to_string_lossy().into_owned())
-        );
+        assert_eq!(value(&environment, "JOUZU_HOME"), Some(home.path().to_string_lossy().into_owned()));
     }
 }

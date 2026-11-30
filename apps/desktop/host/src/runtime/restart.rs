@@ -39,10 +39,7 @@ impl RestartBudget {
             return Decision::AlreadyScheduled;
         }
         let count = {
-            let mut attempts = self
-                .attempts
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            let mut attempts = self.attempts.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
             attempts.retain(|attempt| now.duration_since(*attempt) < WINDOW);
             attempts.push(now);
             attempts.len()
@@ -56,10 +53,7 @@ impl RestartBudget {
 
     /// Attempts counted in the current window.
     pub fn attempts(&self) -> usize {
-        self.attempts
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .len()
+        self.attempts.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).len()
     }
 
     pub fn exhausted(&self) -> bool {
@@ -74,10 +68,7 @@ impl RestartBudget {
     /// The session was stopped on purpose: forget its history of crashes.
     pub fn reset(&self) {
         self.settle();
-        self.attempts
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .clear();
+        self.attempts.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clear();
     }
 }
 
@@ -92,15 +83,9 @@ mod tests {
         assert_eq!(budget.decide_at(start), Decision::Restart(1));
         assert_eq!(budget.decide_at(start), Decision::AlreadyScheduled);
         budget.settle();
-        assert_eq!(
-            budget.decide_at(start + Duration::from_secs(10)),
-            Decision::Restart(2)
-        );
+        assert_eq!(budget.decide_at(start + Duration::from_secs(10)), Decision::Restart(2));
         budget.settle();
-        assert_eq!(
-            budget.decide_at(start + Duration::from_secs(20)),
-            Decision::GiveUp
-        );
+        assert_eq!(budget.decide_at(start + Duration::from_secs(20)), Decision::GiveUp);
         assert!(budget.exhausted());
     }
 
@@ -110,15 +95,9 @@ mod tests {
         let start = Instant::now();
         assert_eq!(budget.decide_at(start), Decision::Restart(1));
         budget.settle();
-        assert_eq!(
-            budget.decide_at(start + Duration::from_secs(1)),
-            Decision::Restart(2)
-        );
+        assert_eq!(budget.decide_at(start + Duration::from_secs(1)), Decision::Restart(2));
         budget.settle();
-        assert_eq!(
-            budget.decide_at(start + WINDOW + Duration::from_secs(2)),
-            Decision::Restart(1)
-        );
+        assert_eq!(budget.decide_at(start + WINDOW + Duration::from_secs(2)), Decision::Restart(1));
         budget.reset();
         assert_eq!(budget.attempts(), 0);
     }

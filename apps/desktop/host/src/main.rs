@@ -198,16 +198,11 @@ async fn main() -> ExitCode {
         let log_home = home.clone();
         sessions.prepare_with(std::sync::Arc::new(move || {
             let sessions = weak.upgrade();
-            let shell = sessions
-                .as_ref()
-                .and_then(|sessions| sessions.runtime_bash());
+            let shell = sessions.as_ref().and_then(|sessions| sessions.runtime_bash());
             // The Jouzu app the runtimes start from (the folder of their
             // `bootstrap.mjs`). A runtime that is not started from one (a test
             // double) has no Jouzu home to prepare.
-            let Some(app) = sessions
-                .as_ref()
-                .and_then(|sessions| sessions.runtime_app())
-            else {
+            let Some(app) = sessions.as_ref().and_then(|sessions| sessions.runtime_app()) else {
                 return Box::pin(async { Ok(()) });
             };
             let answer = control.prepare(app, shell);
@@ -216,12 +211,7 @@ async fn main() -> ExitCode {
                 let answer = answer.await;
                 match &answer {
                     Ok(outcome) => log(&log_home, "info", "runtime.prepared", outcome.clone()),
-                    Err(reason) => log(
-                        &log_home,
-                        "warn",
-                        "runtime.prepare_failed",
-                        json!({ "reason": reason }),
-                    ),
+                    Err(reason) => log(&log_home, "warn", "runtime.prepare_failed", json!({ "reason": reason })),
                 }
                 answer.map(|_| ())
             })
@@ -304,9 +294,7 @@ async fn main() -> ExitCode {
     // Live sessions keep what they started with until the runtime can reload (G2).
     {
         let sessions = sessions.clone();
-        state
-            .control
-            .on_change(move || jouzu_host::recycle_warm_runtime(&sessions));
+        state.control.on_change(move || jouzu_host::recycle_warm_runtime(&sessions));
     }
     // Settings show what replies said about each provider's sign-in.
     state.control.watch_providers(sessions.providers());
@@ -418,9 +406,6 @@ mod tests {
     #[test]
     fn a_user_jouzu_home_is_followed() {
         let home = PathBuf::from("C:/Shisa.ai/JouzuDesktop");
-        assert_eq!(
-            jouzu_home(&home, Some("D:/jouzu".into())),
-            PathBuf::from("D:/jouzu")
-        );
+        assert_eq!(jouzu_home(&home, Some("D:/jouzu".into())), PathBuf::from("D:/jouzu"));
     }
 }
