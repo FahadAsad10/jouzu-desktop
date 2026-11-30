@@ -30,7 +30,9 @@ fn the_host_stops_and_releases_its_home_when_stdin_closes() {
 
     let mut host = start(&["--exit-with-stdin"]);
     let mut ready = String::new();
-    BufReader::new(host.stdout.take().unwrap()).read_line(&mut ready).unwrap();
+    BufReader::new(host.stdout.take().unwrap())
+        .read_line(&mut ready)
+        .unwrap();
     assert!(ready.contains("\"ready\""), "{ready}");
     assert!(home.join("host.json").is_file());
 
@@ -41,7 +43,10 @@ fn the_host_stops_and_releases_its_home_when_stdin_closes() {
         if let Some(status) = host.try_wait().unwrap() {
             break status;
         }
-        assert!(Instant::now() < deadline, "the host kept running after stdin closed");
+        assert!(
+            Instant::now() < deadline,
+            "the host kept running after stdin closed"
+        );
         std::thread::sleep(Duration::from_millis(50));
     };
     assert!(status.success(), "{status}");
@@ -51,11 +56,19 @@ fn the_host_stops_and_releases_its_home_when_stdin_closes() {
     // Without the flag, a closed stdin means nothing: the host keeps serving.
     let mut next = start(&[]);
     let mut ready = String::new();
-    BufReader::new(next.stdout.take().unwrap()).read_line(&mut ready).unwrap();
-    assert!(ready.contains("\"ready\""), "the next start was refused: {ready}");
+    BufReader::new(next.stdout.take().unwrap())
+        .read_line(&mut ready)
+        .unwrap();
+    assert!(
+        ready.contains("\"ready\""),
+        "the next start was refused: {ready}"
+    );
     drop(next.stdin.take());
     std::thread::sleep(Duration::from_millis(500));
-    assert!(next.try_wait().unwrap().is_none(), "the host stopped without the flag");
+    assert!(
+        next.try_wait().unwrap().is_none(),
+        "the host stopped without the flag"
+    );
     let _ = next.kill();
     let _ = next.wait();
 }
@@ -82,10 +95,14 @@ fn start_window_host(dist: &std::path::Path, home: &std::path::Path) -> std::pro
 
 fn ready(mut child: std::process::Child) -> Host {
     let mut line = String::new();
-    BufReader::new(child.stdout.take().unwrap()).read_line(&mut line).unwrap();
+    BufReader::new(child.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
     let value: serde_json::Value = serde_json::from_str(line.trim()).unwrap_or_default();
     Host {
-        port: value["port"].as_u64().unwrap_or_else(|| panic!("not ready: {line}")) as u16,
+        port: value["port"]
+            .as_u64()
+            .unwrap_or_else(|| panic!("not ready: {line}")) as u16,
         token: value["token"].as_str().unwrap().to_string(),
         child,
     }
@@ -182,7 +199,10 @@ fn a_waiting_host_ends_with_its_window() {
 
     let mut waiting = start_window_host(&dist, &home);
     std::thread::sleep(Duration::from_millis(500));
-    assert!(waiting.try_wait().unwrap().is_none(), "the second host did not wait");
+    assert!(
+        waiting.try_wait().unwrap().is_none(),
+        "the second host did not wait"
+    );
     // Its window is gone.
     drop(waiting.stdin.take());
     let status = wait_for_exit(&mut waiting, "the waiting host outlived its window");

@@ -145,13 +145,23 @@ impl WebAccess {
             .ok()
             .and_then(|text| serde_json::from_str::<Config>(&text).ok())
             .filter(|config| config.schema == SCHEMA)
-            .unwrap_or_else(|| Config { schema: SCHEMA, ..Config::default() });
+            .unwrap_or_else(|| Config {
+                schema: SCHEMA,
+                ..Config::default()
+            });
         Self::with(Some(path), config, Box::new(scan_interfaces))
     }
 
     /// Access off, nothing persisted. Used by tests and by hosts without a home.
     pub fn disabled() -> Self {
-        Self::with(None, Config { schema: SCHEMA, ..Config::default() }, Box::new(Vec::new))
+        Self::with(
+            None,
+            Config {
+                schema: SCHEMA,
+                ..Config::default()
+            },
+            Box::new(Vec::new),
+        )
     }
 
     fn with(
@@ -175,12 +185,7 @@ impl WebAccess {
     }
 
     #[cfg(test)]
-    pub(crate) fn for_test(
-        mode: Mode,
-        port: u16,
-        networks: &[&str],
-        scan: Vec<Interface>,
-    ) -> Self {
+    pub(crate) fn for_test(mode: Mode, port: u16, networks: &[&str], scan: Vec<Interface>) -> Self {
         Self::with(
             None,
             Config {
@@ -203,15 +208,21 @@ impl WebAccess {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
-        self.inner.lock().unwrap_or_else(|poison| poison.into_inner())
+        self.inner
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
     }
 
     fn save(&self, config: &Config) -> Result<(), String> {
-        let Some(path) = &self.path else { return Ok(()) };
+        let Some(path) = &self.path else {
+            return Ok(());
+        };
         let text = serde_json::to_vec_pretty(config).map_err(|error| error.to_string())?;
         let temp = path.with_extension("json.tmp");
-        std::fs::write(&temp, text).map_err(|error| format!("cannot write web access settings: {error}"))?;
-        std::fs::rename(&temp, path).map_err(|error| format!("cannot write web access settings: {error}"))
+        std::fs::write(&temp, text)
+            .map_err(|error| format!("cannot write web access settings: {error}"))?;
+        std::fs::rename(&temp, path)
+            .map_err(|error| format!("cannot write web access settings: {error}"))
     }
 
     pub fn interfaces(&self) -> Vec<Interface> {
@@ -222,7 +233,11 @@ impl WebAccess {
     pub fn desired(&self) -> Vec<SocketAddr> {
         let (mode, port, networks) = {
             let inner = self.lock();
-            (inner.config.mode, inner.config.port, inner.config.networks.clone())
+            (
+                inner.config.mode,
+                inner.config.port,
+                inner.config.networks.clone(),
+            )
         };
         if mode == Mode::Off || port == 0 {
             return Vec::new();
@@ -241,7 +256,11 @@ impl WebAccess {
         addresses
     }
 
-    pub(crate) fn set_serving(&self, serving: Vec<SocketAddr>, failures: HashMap<SocketAddr, String>) {
+    pub(crate) fn set_serving(
+        &self,
+        serving: Vec<SocketAddr>,
+        failures: HashMap<SocketAddr, String>,
+    ) {
         let mut inner = self.lock();
         let changed = inner.serving != serving;
         inner.serving = serving;
@@ -301,7 +320,11 @@ impl WebAccess {
         let hash = sha256(secret);
         let now = Instant::now();
         let mut inner = self.lock();
-        let device = inner.config.devices.iter_mut().find(|device| device.id == id)?;
+        let device = inner
+            .config
+            .devices
+            .iter_mut()
+            .find(|device| device.id == id)?;
         if !constant_eq(device.hash.as_bytes(), hash.as_bytes()) {
             return None;
         }
@@ -323,7 +346,12 @@ impl WebAccess {
     /// Whether an already-authorized request may keep its stream open.
     pub fn still_allowed(&self, device: &str, local: SocketAddr, peer: IpAddr) -> bool {
         self.peer_allowed(local, peer)
-            && self.lock().config.devices.iter().any(|item| item.id == device)
+            && self
+                .lock()
+                .config
+                .devices
+                .iter()
+                .any(|item| item.id == device)
     }
 
     /// Creates a new pairing code, replacing any earlier one.
@@ -543,7 +571,8 @@ impl WebAccess {
                 let label = if ip.is_loopback() {
                     "This computer".to_string()
                 } else {
-                    self.network_name_unlocked(ip).unwrap_or_else(|| ip.to_string())
+                    self.network_name_unlocked(ip)
+                        .unwrap_or_else(|| ip.to_string())
                 };
                 json!({
                     "network": label,
@@ -575,10 +604,17 @@ impl PairingError {
     pub fn message(&self) -> String {
         match self {
             Self::Refused => "This device is not on a network Jouzu allows.".into(),
-            Self::NoPairing => "No pairing is in progress. Start pairing in Jouzu Desktop: Settings, Web access.".into(),
-            Self::Expired => "This pairing code has expired. Start pairing again in Jouzu Desktop.".into(),
+            Self::NoPairing => {
+                "No pairing is in progress. Start pairing in Jouzu Desktop: Settings, Web access."
+                    .into()
+            }
+            Self::Expired => {
+                "This pairing code has expired. Start pairing again in Jouzu Desktop.".into()
+            }
             Self::WrongCode => "The pairing code is not correct.".into(),
-            Self::TooManyAttempts => "Too many wrong codes. Start pairing again in Jouzu Desktop.".into(),
+            Self::TooManyAttempts => {
+                "Too many wrong codes. Start pairing again in Jouzu Desktop.".into()
+            }
             Self::Storage(error) => error.clone(),
         }
     }
@@ -599,13 +635,23 @@ pub fn scan_interfaces() -> Vec<Interface> {
             if_addrs::IfAddr::V4(v4) => (IpAddr::V4(v4.ip), v4.prefixlen),
             if_addrs::IfAddr::V6(v6) => (IpAddr::V6(v6.ip), v6.prefixlen),
         };
-        let Some(kind) = classify(address, &item.name) else { continue };
-        let name = if interfaces.iter().any(|existing: &Interface| existing.name == item.name) {
+        let Some(kind) = classify(address, &item.name) else {
+            continue;
+        };
+        let name = if interfaces
+            .iter()
+            .any(|existing: &Interface| existing.name == item.name)
+        {
             format!("{} ({address})", item.name)
         } else {
             item.name.clone()
         };
-        interfaces.push(Interface { name, address, prefix, kind });
+        interfaces.push(Interface {
+            name,
+            address,
+            prefix,
+            kind,
+        });
     }
     interfaces
 }
@@ -650,12 +696,20 @@ pub fn in_prefix(address: IpAddr, network: IpAddr, prefix: u8) -> bool {
     match (unmap(address), unmap(network)) {
         (IpAddr::V4(a), IpAddr::V4(n)) => {
             let prefix = prefix.min(32) as u32;
-            let mask = if prefix == 0 { 0 } else { u32::MAX << (32 - prefix) };
+            let mask = if prefix == 0 {
+                0
+            } else {
+                u32::MAX << (32 - prefix)
+            };
             (u32::from(a) & mask) == (u32::from(n) & mask)
         }
         (IpAddr::V6(a), IpAddr::V6(n)) => {
             let prefix = prefix.min(128) as u32;
-            let mask = if prefix == 0 { 0 } else { u128::MAX << (128 - prefix) };
+            let mask = if prefix == 0 {
+                0
+            } else {
+                u128::MAX << (128 - prefix)
+            };
             (u128::from(a) & mask) == (u128::from(n) & mask)
         }
         _ => false,
@@ -664,7 +718,10 @@ pub fn in_prefix(address: IpAddr, network: IpAddr, prefix: u8) -> bool {
 
 fn unmap(address: IpAddr) -> IpAddr {
     match address {
-        IpAddr::V6(v6) => v6.to_ipv4_mapped().map(IpAddr::V4).unwrap_or(IpAddr::V6(v6)),
+        IpAddr::V6(v6) => v6
+            .to_ipv4_mapped()
+            .map(IpAddr::V4)
+            .unwrap_or(IpAddr::V6(v6)),
         other => other,
     }
 }
@@ -722,7 +779,9 @@ fn timestamp() -> String {
 
 /// A short device name from the browser's User-Agent ("Chrome on Android").
 pub fn device_name(user_agent: Option<&str>) -> String {
-    let Some(agent) = user_agent else { return "Browser".into() };
+    let Some(agent) = user_agent else {
+        return "Browser".into();
+    };
     let browser = if agent.contains("Edg/") {
         "Edge"
     } else if agent.contains("Firefox/") {
@@ -780,12 +839,30 @@ mod tests {
 
     #[test]
     fn only_private_ranges_are_offered() {
-        assert_eq!(classify("192.168.1.2".parse().unwrap(), ""), Some(NetworkKind::Lan));
-        assert_eq!(classify("10.0.0.2".parse().unwrap(), ""), Some(NetworkKind::Lan));
-        assert_eq!(classify("172.20.0.2".parse().unwrap(), ""), Some(NetworkKind::Lan));
-        assert_eq!(classify("100.100.1.1".parse().unwrap(), ""), Some(NetworkKind::Tailnet));
-        assert_eq!(classify("fd7a:115c:a1e0::1".parse().unwrap(), ""), Some(NetworkKind::Tailnet));
-        assert_eq!(classify("fd00::1".parse().unwrap(), ""), Some(NetworkKind::Lan));
+        assert_eq!(
+            classify("192.168.1.2".parse().unwrap(), ""),
+            Some(NetworkKind::Lan)
+        );
+        assert_eq!(
+            classify("10.0.0.2".parse().unwrap(), ""),
+            Some(NetworkKind::Lan)
+        );
+        assert_eq!(
+            classify("172.20.0.2".parse().unwrap(), ""),
+            Some(NetworkKind::Lan)
+        );
+        assert_eq!(
+            classify("100.100.1.1".parse().unwrap(), ""),
+            Some(NetworkKind::Tailnet)
+        );
+        assert_eq!(
+            classify("fd7a:115c:a1e0::1".parse().unwrap(), ""),
+            Some(NetworkKind::Tailnet)
+        );
+        assert_eq!(
+            classify("fd00::1".parse().unwrap(), ""),
+            Some(NetworkKind::Lan)
+        );
         assert_eq!(classify("8.8.8.8".parse().unwrap(), ""), None);
         assert_eq!(classify("2001:db8::1".parse().unwrap(), ""), None);
         assert_eq!(classify("169.254.1.1".parse().unwrap(), ""), None);
@@ -802,16 +879,29 @@ mod tests {
 
     #[test]
     fn networks_serve_only_enabled_interfaces() {
-        let access = WebAccess::for_test(Mode::Networks, 50000, &["Tailscale"], vec![lan(), tailscale()]);
+        let access = WebAccess::for_test(
+            Mode::Networks,
+            50000,
+            &["Tailscale"],
+            vec![lan(), tailscale()],
+        );
         assert_eq!(
             access.desired(),
-            vec!["127.0.0.1:50000".parse().unwrap(), "100.101.102.103:50000".parse().unwrap()]
+            vec![
+                "127.0.0.1:50000".parse().unwrap(),
+                "100.101.102.103:50000".parse().unwrap()
+            ]
         );
     }
 
     #[test]
     fn peers_must_come_from_the_enabled_network() {
-        let access = WebAccess::for_test(Mode::Networks, 50000, &["Wi-Fi", "Tailscale"], vec![lan(), tailscale()]);
+        let access = WebAccess::for_test(
+            Mode::Networks,
+            50000,
+            &["Wi-Fi", "Tailscale"],
+            vec![lan(), tailscale()],
+        );
         serve(&access);
         let wifi: SocketAddr = "192.168.1.20:50000".parse().unwrap();
         let tail: SocketAddr = "100.101.102.103:50000".parse().unwrap();
@@ -824,7 +914,10 @@ mod tests {
         assert!(access.peer_allowed(local, "127.0.0.1".parse().unwrap()));
         assert!(!access.peer_allowed(local, "192.168.1.55".parse().unwrap()));
         // A listener the host is not serving any more refuses everyone.
-        assert!(!access.peer_allowed("192.168.1.20:50001".parse().unwrap(), "192.168.1.55".parse().unwrap()));
+        assert!(!access.peer_allowed(
+            "192.168.1.20:50001".parse().unwrap(),
+            "192.168.1.55".parse().unwrap()
+        ));
     }
 
     #[test]
@@ -846,16 +939,22 @@ mod tests {
         let local: SocketAddr = "127.0.0.1:50000".parse().unwrap();
         let peer: IpAddr = "127.0.0.1".parse().unwrap();
         let (code, _) = access.start_pairing().unwrap();
-        let (credential, _) = access.complete_pairing(&code.to_lowercase(), "Chrome on Windows", local, peer).unwrap();
+        let (credential, _) = access
+            .complete_pairing(&code.to_lowercase(), "Chrome on Windows", local, peer)
+            .unwrap();
         assert_eq!(
             access.complete_pairing(&code, "again", local, peer),
             Err(PairingError::NoPairing)
         );
-        let id = access.authorize(&credential, local, peer).expect("paired device");
+        let id = access
+            .authorize(&credential, local, peer)
+            .expect("paired device");
         let stored = serde_json::to_string(&access.lock().config).unwrap();
         let secret = credential.split_once('.').unwrap().1;
         assert!(!stored.contains(secret), "the secret must not be stored");
-        assert!(access.authorize(&format!("{id}.wrong"), local, peer).is_none());
+        assert!(access
+            .authorize(&format!("{id}.wrong"), local, peer)
+            .is_none());
         assert!(!access.snapshot().to_string().contains(secret));
     }
 
@@ -867,10 +966,19 @@ mod tests {
         let peer: IpAddr = "127.0.0.1".parse().unwrap();
         let (code, _) = access.start_pairing().unwrap();
         for _ in 0..PAIRING_ATTEMPTS - 1 {
-            assert_eq!(access.complete_pairing("WRONGCDE", "x", local, peer), Err(PairingError::WrongCode));
+            assert_eq!(
+                access.complete_pairing("WRONGCDE", "x", local, peer),
+                Err(PairingError::WrongCode)
+            );
         }
-        assert_eq!(access.complete_pairing("WRONGCDE", "x", local, peer), Err(PairingError::TooManyAttempts));
-        assert_eq!(access.complete_pairing(&code, "x", local, peer), Err(PairingError::NoPairing));
+        assert_eq!(
+            access.complete_pairing("WRONGCDE", "x", local, peer),
+            Err(PairingError::TooManyAttempts)
+        );
+        assert_eq!(
+            access.complete_pairing(&code, "x", local, peer),
+            Err(PairingError::NoPairing)
+        );
     }
 
     #[test]
@@ -881,7 +989,12 @@ mod tests {
         serve(&access);
         let (code, _) = access.start_pairing().unwrap();
         assert_eq!(
-            access.complete_pairing(&code, "x", "127.0.0.1:50000".parse().unwrap(), "192.168.1.5".parse().unwrap()),
+            access.complete_pairing(
+                &code,
+                "x",
+                "127.0.0.1:50000".parse().unwrap(),
+                "192.168.1.5".parse().unwrap()
+            ),
             Err(PairingError::Refused)
         );
     }
@@ -893,12 +1006,19 @@ mod tests {
         let wifi: SocketAddr = "192.168.1.20:50000".parse().unwrap();
         let peer: IpAddr = "192.168.1.55".parse().unwrap();
         let (code, _) = access.start_pairing().unwrap();
-        let (credential, network) = access.complete_pairing(&code, "Safari on iPhone", wifi, peer).unwrap();
+        let (credential, network) = access
+            .complete_pairing(&code, "Safari on iPhone", wifi, peer)
+            .unwrap();
         assert_eq!(network, "Wi-Fi");
         let id = access.authorize(&credential, wifi, peer).unwrap();
         let mut changes = access.subscribe();
         changes.mark_unchanged();
-        access.update(Update { mode: Mode::Local, networks: vec![] }).unwrap();
+        access
+            .update(Update {
+                mode: Mode::Local,
+                networks: vec![],
+            })
+            .unwrap();
         serve(&access);
         assert!(changes.has_changed().unwrap());
         assert!(!access.still_allowed(&id, wifi, peer));
@@ -915,10 +1035,29 @@ mod tests {
     #[test]
     fn networks_must_exist_and_be_chosen() {
         let access = WebAccess::for_test(Mode::Off, 0, &[], vec![lan()]);
-        assert!(access.update(Update { mode: Mode::Networks, networks: vec![] }).is_err());
-        assert!(access.update(Update { mode: Mode::Networks, networks: vec!["Ethernet 9".into()] }).is_err());
-        access.update(Update { mode: Mode::Networks, networks: vec!["Wi-Fi".into()] }).unwrap();
-        assert_ne!(access.lock().config.port, 0, "enabling picks a persistent port");
+        assert!(access
+            .update(Update {
+                mode: Mode::Networks,
+                networks: vec![]
+            })
+            .is_err());
+        assert!(access
+            .update(Update {
+                mode: Mode::Networks,
+                networks: vec!["Ethernet 9".into()]
+            })
+            .is_err());
+        access
+            .update(Update {
+                mode: Mode::Networks,
+                networks: vec!["Wi-Fi".into()],
+            })
+            .unwrap();
+        assert_ne!(
+            access.lock().config.port,
+            0,
+            "enabling picks a persistent port"
+        );
     }
 
     #[test]
@@ -926,7 +1065,12 @@ mod tests {
         let home = tempfile::tempdir().unwrap();
         let access = WebAccess::load(home.path());
         assert_eq!(access.mode(), Mode::Off);
-        access.update(Update { mode: Mode::Local, networks: vec![] }).unwrap();
+        access
+            .update(Update {
+                mode: Mode::Local,
+                networks: vec![],
+            })
+            .unwrap();
         let port = access.lock().config.port;
         let again = WebAccess::load(home.path());
         assert_eq!(again.mode(), Mode::Local);

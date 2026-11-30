@@ -48,7 +48,10 @@ pub struct DeviceCode {
 
 /// `environment` is the saved variables read for this launch; it is applied after
 /// `JOUZU_HOME`.
-pub fn spec(context: &ControlContext, environment: &[(String, String)]) -> Result<LaunchSpec, String> {
+pub fn spec(
+    context: &ControlContext,
+    environment: &[(String, String)],
+) -> Result<LaunchSpec, String> {
     if context.script.len() > MAX_SCRIPT_BYTES {
         return Err("Control adapter is too large for the command line".into());
     }
@@ -108,9 +111,9 @@ pub fn parse_event(line: &str) -> Option<DeviceCode> {
             let text = text.trim();
             if text.is_empty()
                 || text.len() > 64
-                || !text
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'.' || byte == b'_' || byte == b'-')
+                || !text.bytes().all(|byte| {
+                    byte.is_ascii_alphanumeric() || byte == b'.' || byte == b'_' || byte == b'-'
+                })
             {
                 return None;
             }
@@ -158,7 +161,11 @@ mod tests {
 
     #[test]
     fn the_script_fits_the_command_line() {
-        assert!(SCRIPT.len() <= MAX_SCRIPT_BYTES, "adapter grew to {} bytes", SCRIPT.len());
+        assert!(
+            SCRIPT.len() <= MAX_SCRIPT_BYTES,
+            "adapter grew to {} bytes",
+            SCRIPT.len()
+        );
         assert!(spec(&context(), &saved()).is_ok());
     }
 
@@ -186,14 +193,18 @@ mod tests {
     #[test]
     fn the_spec_sets_jouzu_home_before_saved_environment() {
         let spec = spec(&context(), &saved()).unwrap();
-        assert_eq!(spec.env[0], ("JOUZU_HOME".to_string(), r"C:\managed\data".to_string()));
+        assert_eq!(
+            spec.env[0],
+            ("JOUZU_HOME".to_string(), r"C:\managed\data".to_string())
+        );
         assert_eq!(spec.env[1], ("EXAMPLE".to_string(), "1".to_string()));
     }
 
     #[test]
     fn a_shisa_device_line_becomes_an_event() {
         // The exact shape 1.0.23 `control.mjs` writes for Shisa.AI sign-in.
-        let line = r#"{"type":"device","url":"https://platform.shisa.ai/connect","code":"ABCD-EFGH"}"#;
+        let line =
+            r#"{"type":"device","url":"https://platform.shisa.ai/connect","code":"ABCD-EFGH"}"#;
         let code = parse_event(line).expect("device line");
         assert_eq!(code.url, "https://platform.shisa.ai/connect");
         assert_eq!(code.code, "ABCD-EFGH");
@@ -227,4 +238,3 @@ mod tests {
         }
     }
 }
-

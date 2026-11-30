@@ -126,8 +126,8 @@ pub fn read(home: &Path) -> Result<Vec<Entry>, String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
         Err(_) => return Err("Cannot read environment settings".into()),
     };
-    let entries: Vec<Entry> =
-        serde_json::from_slice(&protect(&bytes, true)?).map_err(|_| "Invalid environment settings")?;
+    let entries: Vec<Entry> = serde_json::from_slice(&protect(&bytes, true)?)
+        .map_err(|_| "Invalid environment settings")?;
     validate(&entries)?;
     Ok(entries)
 }
@@ -154,8 +154,7 @@ pub fn save(home: &Path, entries: &[Entry]) -> Result<(), String> {
     let mut file = std::fs::File::create(&temp).map_err(|_| "Cannot prepare settings file")?;
     file.write_all(&encrypted)
         .map_err(|_| "Cannot save environment settings")?;
-    std::fs::rename(&temp, &target)
-        .map_err(|_| "Cannot replace environment settings".to_string())
+    std::fs::rename(&temp, &target).map_err(|_| "Cannot replace environment settings".to_string())
 }
 
 #[cfg(test)]
@@ -164,7 +163,11 @@ mod tests {
 
     #[cfg_attr(not(windows), allow(dead_code))]
     fn entry(name: &str, value: &str, enabled: bool) -> Entry {
-        Entry { name: name.into(), value: value.into(), enabled }
+        Entry {
+            name: name.into(),
+            value: value.into(),
+            enabled,
+        }
     }
 
     #[test]
@@ -186,9 +189,22 @@ mod tests {
     #[test]
     fn the_next_read_sees_what_was_just_saved() {
         let home = tempfile::tempdir().unwrap();
-        save(home.path(), &[entry("SHISA_API_KEY", "first", true), entry("OFF", "x", false)]).unwrap();
-        assert_eq!(enabled(home.path()).unwrap(), vec![("SHISA_API_KEY".to_string(), "first".to_string())]);
+        save(
+            home.path(),
+            &[
+                entry("SHISA_API_KEY", "first", true),
+                entry("OFF", "x", false),
+            ],
+        )
+        .unwrap();
+        assert_eq!(
+            enabled(home.path()).unwrap(),
+            vec![("SHISA_API_KEY".to_string(), "first".to_string())]
+        );
         save(home.path(), &[entry("SHISA_API_KEY", "second", true)]).unwrap();
-        assert_eq!(enabled(home.path()).unwrap(), vec![("SHISA_API_KEY".to_string(), "second".to_string())]);
+        assert_eq!(
+            enabled(home.path()).unwrap(),
+            vec![("SHISA_API_KEY".to_string(), "second".to_string())]
+        );
     }
 }

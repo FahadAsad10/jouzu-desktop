@@ -38,30 +38,45 @@ fn the_token_is_handed_to_the_starter_and_written_nowhere() {
     std::fs::create_dir_all(&dist).unwrap();
     std::fs::write(dist.join("index.html"), "<!doctype html>").unwrap();
     let mut host = Command::new(env!("CARGO_BIN_EXE_jouzu-host"))
-        .arg("--dist").arg(&dist)
-        .arg("--home").arg(&home)
-        .arg("--runtime-home").arg(scratch.path().join("runtime"))
-        .arg("--runtime").arg("node")
+        .arg("--dist")
+        .arg(&dist)
+        .arg("--home")
+        .arg(&home)
+        .arg("--runtime-home")
+        .arg(scratch.path().join("runtime"))
+        .arg("--runtime")
+        .arg("node")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .spawn()
         .unwrap();
     let mut line = String::new();
-    BufReader::new(host.stdout.take().unwrap()).read_line(&mut line).unwrap();
-    let ready: serde_json::Value = serde_json::from_str(&line).expect("the first stdout line is the ready record");
+    BufReader::new(host.stdout.take().unwrap())
+        .read_line(&mut line)
+        .unwrap();
+    let ready: serde_json::Value =
+        serde_json::from_str(&line).expect("the first stdout line is the ready record");
     let port = ready["port"].as_u64().unwrap() as u16;
     let token = ready["token"].as_str().unwrap().to_string();
     assert_eq!(token.len(), 64);
 
-    let info: serde_json::Value = serde_json::from_slice(&std::fs::read(home.join("host.json")).unwrap()).unwrap();
+    let info: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(home.join("host.json")).unwrap()).unwrap();
     assert_eq!(info["port"].as_u64(), Some(port as u64));
-    assert!(info.get("token").is_none(), "host.json names no token: {info}");
+    assert!(
+        info.get("token").is_none(),
+        "host.json names no token: {info}"
+    );
     let mut files = Vec::new();
     files_under(&home, &mut files);
     for file in files {
         let bytes = std::fs::read(&file).unwrap_or_default();
-        assert!(!String::from_utf8_lossy(&bytes).contains(&token), "{} holds the token", file.display());
+        assert!(
+            !String::from_utf8_lossy(&bytes).contains(&token),
+            "{} holds the token",
+            file.display()
+        );
     }
 
     assert!(get(port, "/v1/health", &token).starts_with("HTTP/1.1 200"));

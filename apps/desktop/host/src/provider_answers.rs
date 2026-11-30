@@ -29,7 +29,9 @@ impl ProviderAnswers {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Value>> {
-        self.refused.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.refused
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn notify(&self, changed: bool) {
@@ -91,7 +93,11 @@ mod tests {
         answers.reply("shisa", Some("401 Unauthorized"), "t1");
         assert_eq!(answers.view()["shisa"]["text"], "401 Unauthorized");
         answers.reply("other", None, "t2");
-        assert_eq!(changes.load(Ordering::SeqCst), 1, "an answer from another provider changes nothing");
+        assert_eq!(
+            changes.load(Ordering::SeqCst),
+            1,
+            "an answer from another provider changes nothing"
+        );
         answers.reply("shisa", None, "t3");
         assert!(answers.view().get("shisa").is_none());
         answers.reply("shisa", Some("401"), "t4");

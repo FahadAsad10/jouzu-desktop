@@ -28,7 +28,8 @@ use crate::known_models::KnownModels;
 /// Prepares the Jouzu home before runtimes start in it: the host writes what a
 /// runtime would otherwise write when it starts (its settings' shell and npm
 /// values, its profile). `Err` is the reason, for the start-up screen.
-pub type Preparer = Arc<dyn Fn() -> futures_util::future::BoxFuture<'static, Result<(), String>> + Send + Sync>;
+pub type Preparer =
+    Arc<dyn Fn() -> futures_util::future::BoxFuture<'static, Result<(), String>> + Send + Sync>;
 
 /// Whether the Jouzu home is ready for runtimes to start in it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -165,9 +166,9 @@ fn assign(plan: &[Option<PathBuf>], slots: &[Slot]) -> (Vec<Option<usize>>, Vec<
             if assigned[index].is_some() || slot.ready_ms.is_some() != ready_pass {
                 continue;
             }
-            if let Some(place) = (0..plan.len())
-                .find(|&place| !covered[place] && same_slot(plan[place].as_deref(), slot.workspace.as_deref()))
-            {
+            if let Some(place) = (0..plan.len()).find(|&place| {
+                !covered[place] && same_slot(plan[place].as_deref(), slot.workspace.as_deref())
+            }) {
                 covered[place] = true;
                 assigned[index] = Some(place);
             }
@@ -180,12 +181,18 @@ impl Inner {
     fn state(&self) -> WarmState {
         if self.slots.iter().any(|slot| slot.ready_ms.is_some()) {
             WarmState::Ready
-        } else if matches!(self.prepared, Prepared::Failed(_)) && self.slots.is_empty() && self.spawning.is_none() {
+        } else if matches!(self.prepared, Prepared::Failed(_))
+            && self.slots.is_empty()
+            && self.spawning.is_none()
+        {
             WarmState::Failed
         } else if !self.stopped && matches!(self.prepared, Prepared::Needed | Prepared::Running) {
             // Preparing the home is the first step of the start the screen waits for.
             WarmState::Starting
-        } else if !self.slots.is_empty() || self.spawning.is_some() || (self.attaching > 0 && !self.stopped && self.failures < MAX_FAILURES) {
+        } else if !self.slots.is_empty()
+            || self.spawning.is_some()
+            || (self.attaching > 0 && !self.stopped && self.failures < MAX_FAILURES)
+        {
             // A session attaching to a runtime it took holds the next start back
             // (see `attaching`); the pool starts one as soon as it is done. Until
             // then it is still getting a runtime ready, not idle: the start-up
@@ -211,7 +218,11 @@ impl Inner {
             return Some("prepare");
         }
         if let Some(index) = self.next() {
-            return Some(if self.slots[index].ready_ms.is_some() { "session" } else { "loading" });
+            return Some(if self.slots[index].ready_ms.is_some() {
+                "session"
+            } else {
+                "loading"
+            });
         }
         if self.spawning.is_some() {
             return Some("process");
@@ -361,7 +372,9 @@ impl WarmPool {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Inner> {
-        self.inner.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     pub fn status(&self) -> Value {
@@ -424,10 +437,13 @@ impl WarmPool {
         }
         let (generation, workspace) = {
             let mut inner = self.lock();
-            if replacing.is_some() && inner.spawning.as_ref().map(|(spawning, _)| *spawning) == replacing {
+            if replacing.is_some()
+                && inner.spawning.as_ref().map(|(spawning, _)| *spawning) == replacing
+            {
                 inner.spawning = None;
             }
-            let starting = inner.spawning.is_some() || inner.slots.iter().any(|slot| slot.ready_ms.is_none());
+            let starting =
+                inner.spawning.is_some() || inner.slots.iter().any(|slot| slot.ready_ms.is_none());
             if inner.stopped || starting || inner.attaching > 0 || inner.failures >= MAX_FAILURES {
                 return;
             }
@@ -454,7 +470,10 @@ impl WarmPool {
         // stays there, the first one is hurried by the loading screen.
         spec.low_priority = true;
         if let Err(error) = std::fs::create_dir_all(&spec.workspace) {
-            self.failed(generation, format!("Could not prepare the warm-up folder: {error}"));
+            self.failed(
+                generation,
+                format!("Could not prepare the warm-up folder: {error}"),
+            );
             return;
         }
         let (event_tx, mut event_rx) = mpsc::channel(256);
@@ -535,7 +554,10 @@ impl WarmPool {
         // Ready once it answers a request: Node is up and the extensions loaded.
         let pool = self.clone();
         // Answers about models count only for the configuration it started with.
-        let known = self.known.get().map(|known| (known.clone(), known.generation()));
+        let known = self
+            .known
+            .get()
+            .map(|known| (known.clone(), known.generation()));
         tokio::spawn(async move {
             let result = runtime
                 .request(
@@ -555,7 +577,8 @@ impl WarmPool {
                             let runtime = runtime.clone();
                             let known = known.clone();
                             tokio::spawn(async move {
-                                refresh_image_report(&runtime, &known, configured, &token, false).await;
+                                refresh_image_report(&runtime, &known, configured, &token, false)
+                                    .await;
                             });
                         }
                         let runtime = runtime.clone();
@@ -566,14 +589,23 @@ impl WarmPool {
                                     Duration::from_secs(30),
                                 )
                                 .await;
-                            if let Some(models) = listed.ok().as_ref().and_then(|answer| answer.get("models")).and_then(Value::as_array) {
+                            if let Some(models) = listed
+                                .ok()
+                                .as_ref()
+                                .and_then(|answer| answer.get("models"))
+                                .and_then(Value::as_array)
+                            {
                                 known.remember_list(configured, models);
                             }
                         });
                     }
                     {
                         let mut inner = pool.lock();
-                        let Some(slot) = inner.slots.iter_mut().find(|slot| slot.generation == generation) else {
+                        let Some(slot) = inner
+                            .slots
+                            .iter_mut()
+                            .find(|slot| slot.generation == generation)
+                        else {
                             return;
                         };
                         // Failures are not forgiven here: a runtime that answers and
@@ -597,7 +629,10 @@ impl WarmPool {
                         .any(|slot| slot.generation == generation);
                     if waiting {
                         runtime.terminate();
-                        pool.failed(generation, format!("The warm runtime did not answer: {error:?}"));
+                        pool.failed(
+                            generation,
+                            format!("The warm runtime did not answer: {error:?}"),
+                        );
                     }
                 }
             }
@@ -619,7 +654,11 @@ impl WarmPool {
                 self.notify();
                 return;
             }
-            if inner.spawning.as_ref().is_some_and(|(spawning, _)| *spawning == generation) {
+            if inner
+                .spawning
+                .as_ref()
+                .is_some_and(|(spawning, _)| *spawning == generation)
+            {
                 inner.spawning = None;
             }
             inner.error = Some(message);
@@ -737,7 +776,9 @@ impl WarmPool {
             // empty place for its folder; otherwise it is retired once spawned.
             let (_, covered) = assign(&plan, &inner.slots);
             let wanted = inner.spawning.as_ref().is_none_or(|(_, folder)| {
-                (0..plan.len()).any(|place| !covered[place] && same_slot(plan[place].as_deref(), folder.as_deref()))
+                (0..plan.len()).any(|place| {
+                    !covered[place] && same_slot(plan[place].as_deref(), folder.as_deref())
+                })
             });
             if !wanted {
                 inner.generation += 1;
@@ -970,7 +1011,10 @@ pub async fn refresh_image_report(
     token: &str,
     recheck: bool,
 ) -> bool {
-    let message = format!("/jouzu-image-refresh {token}{}", if recheck { " --recheck" } else { "" });
+    let message = format!(
+        "/jouzu-image-refresh {token}{}",
+        if recheck { " --recheck" } else { "" }
+    );
     let answer = runtime
         .request(
             json!({ "id": format!("image-refresh-{generation}"), "type": "prompt", "message": message }),
@@ -1001,7 +1045,12 @@ mod tests {
         assert_eq!(plan(&[a.clone()]), vec![Some(a.clone()); 4]);
         assert_eq!(
             plan(&[b.clone(), a.clone()]),
-            vec![Some(b.clone()), Some(a.clone()), Some(b.clone()), Some(b.clone())]
+            vec![
+                Some(b.clone()),
+                Some(a.clone()),
+                Some(b.clone()),
+                Some(b.clone())
+            ]
         );
         let many: Vec<PathBuf> = (0..6).map(|n| PathBuf::from(format!("/f{n}"))).collect();
         assert_eq!(plan(&many).len(), 4);
@@ -1013,7 +1062,11 @@ mod tests {
     async fn one_folder_in_two_spellings_is_one_place() {
         let home = tempfile::tempdir().unwrap();
         let memory = home.path().join("warm-workspace.txt");
-        let pool = WarmPool::new(|_| Err("no runtime in this test".to_string()), Some(memory.clone()), |_| {});
+        let pool = WarmPool::new(
+            |_| Err("no runtime in this test".to_string()),
+            Some(memory.clone()),
+            |_| {},
+        );
         let plain = home.path().to_path_buf();
         let prefixed = PathBuf::from(format!("\\\\?\\{}", plain.display()));
         assert!(same_place(&plain, &prefixed));
@@ -1024,8 +1077,16 @@ mod tests {
         assert_eq!(pool.folders(), vec![plain.clone()]);
         pool.stop();
         // An older list holding both spellings is read as one place.
-        std::fs::write(&memory, format!("{}\n{}\n", plain.display(), prefixed.display())).unwrap();
-        let pool = WarmPool::new(|_| Err("no runtime in this test".to_string()), Some(memory), |_| {});
+        std::fs::write(
+            &memory,
+            format!("{}\n{}\n", plain.display(), prefixed.display()),
+        )
+        .unwrap();
+        let pool = WarmPool::new(
+            |_| Err("no runtime in this test".to_string()),
+            Some(memory),
+            |_| {},
+        );
         assert_eq!(pool.folders().len(), 1);
         pool.stop();
     }

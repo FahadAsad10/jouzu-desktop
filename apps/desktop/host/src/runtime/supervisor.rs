@@ -144,11 +144,7 @@ impl RuntimeSupervisor {
             .map_err(|_| "runtime queue is full".to_string())
     }
 
-    pub async fn request(
-        &self,
-        value: Value,
-        timeout: Duration,
-    ) -> Result<Value, RequestError> {
+    pub async fn request(&self, value: Value, timeout: Duration) -> Result<Value, RequestError> {
         let id = value
             .get("id")
             .and_then(Value::as_str)
@@ -197,7 +193,10 @@ impl RuntimeSupervisor {
                 .pending
                 .lock()
                 .unwrap_or_else(|poisoned| poisoned.into_inner());
-            pending.drain().map(|(_, sender)| sender).collect::<Vec<_>>()
+            pending
+                .drain()
+                .map(|(_, sender)| sender)
+                .collect::<Vec<_>>()
         };
         for sender in pending {
             let _ = sender.send(Err(reason.to_string()));

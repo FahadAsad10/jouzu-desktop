@@ -41,7 +41,10 @@ impl WaitingMessages {
             .unwrap_or_default();
         let before = lists.len();
         lists.retain(|session, list| !list.is_empty() && Path::new(session).is_file());
-        let store = Self { path, lists: Mutex::new(BTreeMap::new()) };
+        let store = Self {
+            path,
+            lists: Mutex::new(BTreeMap::new()),
+        };
         if lists.len() != before {
             store.save(&lists);
         }
@@ -50,12 +53,16 @@ impl WaitingMessages {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, BTreeMap<String, Vec<Waiting>>> {
-        self.lists.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.lists
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn save(&self, lists: &BTreeMap<String, Vec<Waiting>>) {
         let Some(path) = &self.path else { return };
-        let Ok(bytes) = serde_json::to_vec(lists) else { return };
+        let Ok(bytes) = serde_json::to_vec(lists) else {
+            return;
+        };
         let temp = path.with_extension("json.tmp");
         let _ = std::fs::write(&temp, bytes).and_then(|_| std::fs::rename(&temp, path));
     }
@@ -89,7 +96,10 @@ mod tests {
     use serde_json::json;
 
     fn waiting(text: &str) -> Waiting {
-        Waiting { prompt: json!({ "type": "prompt", "id": text, "message": text }), row: None }
+        Waiting {
+            prompt: json!({ "type": "prompt", "id": text, "message": text }),
+            row: None,
+        }
     }
 
     #[test]
@@ -100,7 +110,10 @@ mod tests {
         let session = session.to_string_lossy().into_owned();
         let path = dir.path().join("waiting-messages.json");
         WaitingMessages::new(Some(path.clone())).set(&session, vec![waiting("a"), waiting("b")]);
-        assert_eq!(WaitingMessages::new(Some(path.clone())).get(&session), vec![waiting("a"), waiting("b")]);
+        assert_eq!(
+            WaitingMessages::new(Some(path.clone())).get(&session),
+            vec![waiting("a"), waiting("b")]
+        );
         WaitingMessages::new(Some(path.clone())).set(&session, Vec::new());
         assert!(WaitingMessages::new(Some(path)).get(&session).is_empty());
     }
@@ -111,7 +124,9 @@ mod tests {
         let session = dir.path().join("gone.jsonl").to_string_lossy().into_owned();
         let path = dir.path().join("waiting-messages.json");
         WaitingMessages::new(Some(path.clone())).set(&session, vec![waiting("a")]);
-        assert!(WaitingMessages::new(Some(path.clone())).get(&session).is_empty());
+        assert!(WaitingMessages::new(Some(path.clone()))
+            .get(&session)
+            .is_empty());
         assert_eq!(std::fs::read_to_string(path).unwrap(), "{}");
     }
 }

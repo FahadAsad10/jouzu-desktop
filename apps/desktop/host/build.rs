@@ -13,6 +13,10 @@ fn main() {
     let commit = std::fs::read_to_string(&commit)
         .map(|text| text.trim().to_string())
         .unwrap_or_default();
-    let commit = if commit.is_empty() { "unknown".to_string() } else { commit };
+    let commit = if commit.is_empty() {
+        "unknown".to_string()
+    } else {
+        commit
+    };
     println!("cargo:rustc-env=JOUZU_COMMIT={commit}");
 }

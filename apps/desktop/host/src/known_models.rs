@@ -89,11 +89,15 @@ impl KnownModels {
 
     /// Set once when the host starts: the runtime home's agent folder.
     pub fn read_reports_in(&self, agent_dir: PathBuf) {
-        let _ = self.report_path.set(agent_dir.join("jouzu-image").join("report.json"));
+        let _ = self
+            .report_path
+            .set(agent_dir.join("jouzu-image").join("report.json"));
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Known> {
-        self.known.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.known
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// The configuration generation a runtime started under. Its answers count
@@ -113,7 +117,9 @@ impl KnownModels {
     pub fn remember_list(&self, generation: u64, models: &[Value]) {
         let changed = {
             let mut known = self.lock();
-            if generation != self.generation() || (known.answered && known.models.as_slice() == models) {
+            if generation != self.generation()
+                || (known.answered && known.models.as_slice() == models)
+            {
                 false
             } else {
                 known.models = models.to_vec();
@@ -157,7 +163,9 @@ impl KnownModels {
     }
 
     fn image_lock(&self) -> std::sync::MutexGuard<'_, Image> {
-        self.image.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+        self.image
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// The word a refresh carries and its report must repeat.
@@ -225,7 +233,10 @@ impl KnownModels {
             .and_then(|report| report.get("generation"))
             .and_then(Value::as_str)
             == Some(current.as_str());
-        (image.report.clone().unwrap_or(Value::Null), if fresh { "ready" } else { "checking" })
+        (
+            image.report.clone().unwrap_or(Value::Null),
+            if fresh { "ready" } else { "checking" },
+        )
     }
 
     /// The latest list a runtime answered; empty when none has yet.
@@ -310,7 +321,8 @@ mod tests {
             std::fs::create_dir_all(folder.path().join("jouzu-image")).unwrap();
             std::fs::write(
                 folder.path().join("jouzu-image/report.json"),
-                json!({ "schema": 1, "generation": generation, "usable": true, "providers": [] }).to_string(),
+                json!({ "schema": 1, "generation": generation, "usable": true, "providers": [] })
+                    .to_string(),
             )
             .unwrap();
         };

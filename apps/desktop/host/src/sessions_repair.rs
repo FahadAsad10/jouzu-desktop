@@ -136,10 +136,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("session.jsonl");
         let plain = "{\"type\":\"message\",  \"message\":{\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"ok\"}]}}";
-        let with_image = json!({ "type": "message", "message": { "role": "user", "content": [image(8, 8)] } });
+        let with_image =
+            json!({ "type": "message", "message": { "role": "user", "content": [image(8, 8)] } });
         std::fs::write(&path, format!("{plain}\n{with_image}\n")).unwrap();
 
         assert_eq!(sanitize(&path).unwrap().0, 1);
-        assert!(std::fs::read_to_string(&path).unwrap().starts_with(&format!("{plain}\n")));
+        assert!(std::fs::read_to_string(&path)
+            .unwrap()
+            .starts_with(&format!("{plain}\n")));
     }
 }

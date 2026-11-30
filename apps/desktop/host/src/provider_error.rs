@@ -18,14 +18,12 @@ pub fn code(text: &str) -> &'static str {
     let lower = text.to_lowercase();
     let has = |words: &[&str]| words.iter().any(|word| lower.contains(word));
     let status = |code: &str| {
-        lower
-            .match_indices(code)
-            .any(|(at, _)| {
-                let before = lower[..at].chars().next_back();
-                let after = lower[at + code.len()..].chars().next();
-                !before.is_some_and(|c| c.is_ascii_alphanumeric())
-                    && !after.is_some_and(|c| c.is_ascii_alphanumeric())
-            })
+        lower.match_indices(code).any(|(at, _)| {
+            let before = lower[..at].chars().next_back();
+            let after = lower[at + code.len()..].chars().next();
+            !before.is_some_and(|c| c.is_ascii_alphanumeric())
+                && !after.is_some_and(|c| c.is_ascii_alphanumeric())
+        })
     };
     // A provider that names its error says what it is, whatever the status:
     // the Shisa router answers 403 for a model outside the plan and 429 for a
@@ -36,7 +34,10 @@ pub fn code(text: &str) -> &'static str {
     if has(&["insufficient_balance", "free_allowance_exhausted"]) {
         return "quota";
     }
-    if ["500", "502", "503", "504", "529"].iter().any(|code| status(code)) {
+    if ["500", "502", "503", "504", "529"]
+        .iter()
+        .any(|code| status(code))
+    {
         return "provider-error";
     }
     if has(&["auth_verification_busy", "backend_at_capacity"]) {
@@ -60,8 +61,14 @@ pub fn code(text: &str) -> &'static str {
     {
         return "auth";
     }
-    if has(&["insufficient_quota", "quota", "credit balance", "insufficient balance", "billing", "payment required"])
-        || status("402")
+    if has(&[
+        "insufficient_quota",
+        "quota",
+        "credit balance",
+        "insufficient balance",
+        "billing",
+        "payment required",
+    ]) || status("402")
     {
         return "quota";
     }
@@ -69,7 +76,13 @@ pub fn code(text: &str) -> &'static str {
         return "rate-limit";
     }
     if (status("404") && has(&["model"]))
-        || has(&["model not found", "model_not_found", "does not exist", "not supported model", "unknown model"])
+        || has(&[
+            "model not found",
+            "model_not_found",
+            "does not exist",
+            "not supported model",
+            "unknown model",
+        ])
     {
         return "model-unavailable";
     }
@@ -101,16 +114,28 @@ mod tests {
         assert_eq!(code("401 Unauthorized"), "auth");
         assert_eq!(code("UnrecognizedClientException: The security token included in the request is invalid."), "auth");
         assert_eq!(code("429: {\"code\":\"rate_limit_exceeded\",\"message\":\"Rate limit reached for requests.\"}"), "rate-limit");
-        assert_eq!(code("You exceeded your current quota, please check your plan and billing details."), "quota");
-        assert_eq!(code("404 {\"error\":{\"message\":\"The model `gone` does not exist\"}}"), "model-unavailable");
-        assert_eq!(code("400 Invalid image: the image could not be decoded"), "image");
+        assert_eq!(
+            code("You exceeded your current quota, please check your plan and billing details."),
+            "quota"
+        );
+        assert_eq!(
+            code("404 {\"error\":{\"message\":\"The model `gone` does not exist\"}}"),
+            "model-unavailable"
+        );
+        assert_eq!(
+            code("400 Invalid image: the image could not be decoded"),
+            "image"
+        );
         assert_eq!(code("500 Internal Server Error"), "provider-error");
         assert_eq!(code("502 Bad Gateway"), "provider-error");
         // A 503 response is answered; it is not a connection that received no answer.
         assert_eq!(code("503 Service Unavailable"), "provider-error");
         assert_eq!(code("504 Gateway Timeout"), "provider-error");
         assert_eq!(code("529 Overloaded"), "provider-error");
-        assert_eq!(code("503 {\"error\":{\"code\":\"auth_verification_busy\"}}"), "provider-error");
+        assert_eq!(
+            code("503 {\"error\":{\"code\":\"auth_verification_busy\"}}"),
+            "provider-error"
+        );
         assert_eq!(code("500 timeout: gateway did answer"), "provider-error");
         assert_eq!(code("fetch failed"), "unavailable");
         assert_eq!(code("ECONNREFUSED"), "unavailable");
@@ -123,11 +148,26 @@ mod tests {
         assert_eq!(code("socket hang up"), "unavailable");
         // Shisa router codes decide over the status they come with.
         assert_eq!(code("403 {\"error\":{\"message\":\"Model not in plan\",\"code\":\"model_not_in_plan\"}}"), "model-unavailable");
-        assert_eq!(code("402 {\"error\":{\"code\":\"insufficient_balance\"}}"), "quota");
-        assert_eq!(code("429 {\"error\":{\"code\":\"free_allowance_exhausted\"}}"), "quota");
-        assert_eq!(code("429 {\"error\":{\"code\":\"rate_limit_exceeded\"}}"), "rate-limit");
-        assert_eq!(code("503 {\"error\":{\"code\":\"auth_verification_busy\"}}"), "provider-error");
-        assert_eq!(code("401 {\"error\":{\"message\":\"Invalid API key.\",\"code\":\"invalid_api_key\"}}"), "auth");
+        assert_eq!(
+            code("402 {\"error\":{\"code\":\"insufficient_balance\"}}"),
+            "quota"
+        );
+        assert_eq!(
+            code("429 {\"error\":{\"code\":\"free_allowance_exhausted\"}}"),
+            "quota"
+        );
+        assert_eq!(
+            code("429 {\"error\":{\"code\":\"rate_limit_exceeded\"}}"),
+            "rate-limit"
+        );
+        assert_eq!(
+            code("503 {\"error\":{\"code\":\"auth_verification_busy\"}}"),
+            "provider-error"
+        );
+        assert_eq!(
+            code("401 {\"error\":{\"message\":\"Invalid API key.\",\"code\":\"invalid_api_key\"}}"),
+            "auth"
+        );
         assert_eq!(code("Something odd happened"), "other");
         // A number inside a longer one is not a status.
         assert_eq!(code("request 14010 failed"), "other");

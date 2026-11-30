@@ -106,7 +106,11 @@ pub fn read(home: &Path, id: &str) -> Result<Value, String> {
     let Ok(entries) = std::fs::read_dir(root) else {
         return Err("No artifacts yet.".into());
     };
-    for directory in entries.flatten().map(|entry| entry.path()).filter(|path| path.is_dir()) {
+    for directory in entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir())
+    {
         let sidecar = directory.join(format!("{id}.json"));
         if !sidecar.is_file() {
             continue;
@@ -114,7 +118,8 @@ pub fn read(home: &Path, id: &str) -> Result<Value, String> {
         let Some((value, file)) = record_paths(&sidecar) else {
             continue;
         };
-        let bytes = std::fs::read(&file).map_err(|_| "That artifact file is missing.".to_string())?;
+        let bytes =
+            std::fs::read(&file).map_err(|_| "That artifact file is missing.".to_string())?;
         return Ok(json!({
             "record": value,
             "mimeType": value.get("mimeType").and_then(Value::as_str).unwrap_or("application/octet-stream"),
@@ -132,7 +137,11 @@ pub fn delete(home: &Path, id: &str) -> Result<(), String> {
     let Ok(entries) = std::fs::read_dir(root) else {
         return Err("No artifacts yet.".into());
     };
-    for directory in entries.flatten().map(|entry| entry.path()).filter(|path| path.is_dir()) {
+    for directory in entries
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.is_dir())
+    {
         let sidecar = directory.join(format!("{id}.json"));
         if !sidecar.is_file() {
             continue;
