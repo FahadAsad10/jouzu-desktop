@@ -14,6 +14,7 @@
 
 pub mod extensions;
 pub mod policy;
+pub mod room;
 pub mod runtime;
 pub mod tools;
 
@@ -83,7 +84,7 @@ pub trait Installer: Send + Sync + 'static {
         Ok(None)
     }
     /// Bring the installation to what this build pins. Blocking.
-    fn install(&self, action: Action, progress: &dyn Fn(Value)) -> Result<String, String>;
+    fn install(&self, action: Action, progress: &dyn Fn(Value)) -> Result<String, Failure>;
     /// What a `ready` installation refreshes at each host start (the desktop's
     /// own extensions, which belong to this build).
     fn refresh(&self) -> Result<(), String> {
@@ -137,7 +138,7 @@ impl Installer for Managed {
         Ok(Some(Box::new(lease(&self.root)?)))
     }
 
-    fn install(&self, action: Action, progress: &dyn Fn(Value)) -> Result<String, String> {
+    fn install(&self, action: Action, progress: &dyn Fn(Value)) -> Result<String, Failure> {
         if action == Action::Repair {
             // The packages are installed again; Node and the tools are checked
             // and replaced only when they are not what this build pins.
@@ -190,7 +191,7 @@ enum State {
     Installing { action: Action, progress: Value },
     UpdateRequired { version: Option<String> },
     Ready { version: String, node_version: Option<String> },
-    Failed { action: Action, message: String },
+    Failed { action: Action, failure: Failure },
 }
 
 impl State {
@@ -211,7 +212,7 @@ struct Inner {
     /// sessions keep running, and this says what runs.
     operation: Option<(Action, Value)>,
     /// How the last such operation failed; the installation is still `ready`.
-    error: Option<(Action, String)>,
+    error: Option<(Action, Failure)>,
 }
 
 type Hook = Box<dyn Fn() + Send + Sync>;
@@ -229,8 +230,44 @@ pub struct Installation {
     before_replace: OnceLock<Hook>,
 }
 
-/// The code a failed operation carries; its reason is in `params.message`.
+/// The code a failed operation carries when nothing more specific is known;
+/// its reason is in `params.message`.
 pub const FAILED: &str = "runtime-install-failed";
+/// The installation folder's path leaves no room for what is installed in it
+/// on Windows (`room`). `params`: `part` (`packages` or `git-bash`), `folder`,
+/// `needed` and `limit` (characters).
+pub const PATH_TOO_LONG: &str = "runtime-install-path-too-long";
+/// npm could not install the runtime packages. `params`: npm's `npmCode`,
+/// `syscall` and `path`, each `null` when npm did not say.
+pub const NPM_FAILED: &str = "runtime-install-npm-failed";
+
+/// Why an operation failed: a code a client words in its own language, the
+/// facts it needs for that, and the same reason in English (host.log, and the
+/// text a client shows for a code it does not know).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Failure {
+    pub code: &'static str,
+    pub params: Value,
+    pub message: String,
+}
+
+impl From<String> for Failure {
+    fn from(message: String) -> Self {
+        Self { code: FAILED, params: json!({}), message }
+    }
+}
+
+impl Failure {
+    /// `AppView.installation.error`: `{ code, params }`, with `params.message`.
+    fn view(&self) -> Value {
+        let mut params = match &self.params {
+            Value::Object(fields) => fields.clone(),
+            _ => serde_json::Map::new(),
+        };
+        params.insert("message".into(), json!(self.message));
+        json!({ "code": self.code, "params": params })
+    }
+}
 
 impl Installation {
     /// Checks what is on disk now. Nothing is installed until [`Self::begin`].
@@ -345,9 +382,9 @@ impl Installation {
                     {
                         let mut inner = self.lock();
                         if matches!(inner.state, State::Ready { .. }) {
-                            inner.error = Some((action, message));
+                            inner.error = Some((action, message.into()));
                         } else {
-                            inner.state = State::Failed { action, message };
+                            inner.state = State::Failed { action, failure: message.into() };
                         }
                     }
                     self.changed();
@@ -410,30 +447,32 @@ impl Installation {
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             self.installer.install(action, &progress)
         }))
-        .unwrap_or_else(|_| Err("The installation stopped unexpectedly.".to_string()));
+        .unwrap_or_else(|_| Err(Failure::from("The installation stopped unexpectedly.".to_string())));
         drop(hold);
         let found = self.installer.inspect();
         let current = matches!(found, Found::Current { .. });
         let (state, error) = match (outcome, found) {
             (Ok(_), found @ Found::Current { .. }) => (State::from_found(found), None),
             // A tool could not be installed; the runtime still runs.
-            (Err(message), found @ Found::Current { .. }) if light => (State::from_found(found), Some((action, message))),
+            (Err(failure), found @ Found::Current { .. }) if light => (State::from_found(found), Some((action, failure))),
             (Ok(version), found) => (
                 State::Failed {
                     action,
-                    message: format!("The installation finished but is not usable ({version}, {found:?})."),
+                    failure: format!("The installation finished but is not usable ({version}, {found:?}).").into(),
                 },
                 None,
             ),
-            (Err(message), _) => (State::Failed { action, message }, None),
+            (Err(failure), _) => (State::Failed { action, failure }, None),
         };
         // A light operation started on a running installation: nothing was
         // stopped, so nothing has to start again.
         let ready = current && !light;
         match (&state, &error) {
-            (State::Failed { message, .. }, _) | (_, Some((_, message))) => {
-                self.log("error", "installation.failed", json!({ "action": action.name(), "error": message }))
-            }
+            (State::Failed { failure, .. }, _) | (_, Some((_, failure))) => self.log(
+                "error",
+                "installation.failed",
+                json!({ "action": action.name(), "code": failure.code, "error": failure.message, "params": failure.params }),
+            ),
             (state, None) => self.log("info", "installation.done", json!({ "action": action.name(), "state": view_state(state) })),
         }
         {
@@ -530,14 +569,14 @@ impl Installation {
                     }
                     value["operation"] = operation;
                 }
-                if let Some((action, message)) = &inner.error {
+                if let Some((action, failure)) = &inner.error {
                     value["action"] = json!(action.name());
-                    value["error"] = json!({ "code": FAILED, "params": { "message": message } });
+                    value["error"] = failure.view();
                 }
             }
-            State::Failed { action, message } => {
+            State::Failed { action, failure } => {
                 value["action"] = json!(action.name());
-                value["error"] = json!({ "code": FAILED, "params": { "message": message } });
+                value["error"] = failure.view();
             }
         }
         value
@@ -611,7 +650,7 @@ mod tests {
             }
             Ok(None)
         }
-        fn install(&self, action: Action, progress: &dyn Fn(Value)) -> Result<String, String> {
+        fn install(&self, action: Action, progress: &dyn Fn(Value)) -> Result<String, Failure> {
             progress(json!({ "phase": "node", "downloaded": 10, "total": 100 }));
             let _gate = self.gate.lock().unwrap();
             self.installs.fetch_add(1, Ordering::SeqCst);
@@ -619,7 +658,7 @@ mod tests {
                 self.repairs.fetch_add(1, Ordering::SeqCst);
             }
             if self.fail.load(Ordering::SeqCst) {
-                return Err("Could not download https://nodejs.org/dist: offline".into());
+                return Err("Could not download https://nodejs.org/dist: offline".to_string().into());
             }
             self.installed.store(true, Ordering::SeqCst);
             self.outdated.store(false, Ordering::SeqCst);
@@ -736,13 +775,44 @@ mod tests {
             fn files_present(&self) -> bool {
                 false
             }
-            fn install(&self, _: Action, _: &dyn Fn(Value)) -> Result<String, String> {
+            fn install(&self, _: Action, _: &dyn Fn(Value)) -> Result<String, Failure> {
                 panic!("boom")
             }
         }
         let installation = Installation::new(Panics, None);
         installation.begin();
         assert_eq!(settle(&installation)["state"], "failed");
+    }
+
+    /// #270: a failure the installer can name reaches clients as its code and
+    /// facts, so they word it in the person's language; the English reason
+    /// stays beside them.
+    #[test]
+    fn a_named_failure_reaches_the_view_with_its_facts() {
+        struct TooDeep;
+        impl Installer for TooDeep {
+            fn inspect(&self) -> Found {
+                Found::Absent
+            }
+            fn files_present(&self) -> bool {
+                false
+            }
+            fn install(&self, _: Action, _: &dyn Fn(Value)) -> Result<String, Failure> {
+                Err(Failure {
+                    code: PATH_TOO_LONG,
+                    params: json!({ "part": "packages", "folder": "C:\\deep", "needed": 260, "limit": 258 }),
+                    message: "The installation folder's path is too long.".into(),
+                })
+            }
+        }
+        let installation = Installation::new(TooDeep, None);
+        installation.begin();
+        let view = settle(&installation);
+        assert_eq!(view["state"], "failed");
+        assert_eq!(view["error"]["code"], PATH_TOO_LONG);
+        assert_eq!(view["error"]["params"]["needed"], 260);
+        assert_eq!(view["error"]["params"]["part"], "packages");
+        assert_eq!(view["error"]["params"]["message"], "The installation folder's path is too long.");
     }
 
     #[test]

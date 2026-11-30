@@ -37,6 +37,39 @@ ManifestDPIAwareness PerMonitorV2
 ${StrCase}
 ${StrLoc}
 
+; Where this installation keeps its files (#278): the folder the app itself resolves,
+; `%LOCALAPPDATA%\Shisa.ai\JouzuDesktop` read from the environment as the app reads it
+; (managed_paths.rs), never the shell folder NSIS knows as $LOCALAPPDATA. Setup records it in
+; the installation folder, and uninstall and update act on the recorded folder.
+Var JouzuRoot
+!define JOUZU_ROOT_RECORD "installation-root.txt"
+
+!macro JouzuResolveRoot
+  ClearErrors
+  ReadEnvStr $JouzuRoot LOCALAPPDATA
+  ${If} ${Errors}
+  ${OrIf} $JouzuRoot == ""
+    SetShellVarContext current
+    StrCpy $JouzuRoot "$LOCALAPPDATA"
+  ${EndIf}
+  StrCpy $JouzuRoot "$JouzuRoot\Shisa.ai\JouzuDesktop"
+!macroend
+
+; The recorded folder, else the one this environment resolves (an installation from before
+; the record existed).
+!macro JouzuRecordedRoot
+  StrCpy $JouzuRoot ""
+  ClearErrors
+  FileOpen $0 "$INSTDIR\${JOUZU_ROOT_RECORD}" r
+  ${IfNot} ${Errors}
+    FileReadUTF16LE $0 $JouzuRoot
+    FileClose $0
+  ${EndIf}
+  ${If} $JouzuRoot == ""
+    !insertmacro JouzuResolveRoot
+  ${EndIf}
+!macroend
+
 {{#if installer_hooks}}
 !include "{{installer_hooks}}"
 {{/if}}
@@ -494,6 +527,7 @@ FunctionEnd
 {{/each}}
 
 Function .onInit
+  !insertmacro JouzuResolveRoot
   ; Hold the handle for this process lifetime, including language selection.
   System::Call 'kernel32::CreateMutexW(p 0, i 0, w "Local\${BUNDLEID}-installer") p .r0 ?e'
   Pop $1
@@ -546,7 +580,7 @@ Function .onInit
         StrCpy $INSTDIR "$PROGRAMFILES\${PRODUCTNAME}"
       ${EndIf}
     !else if "${INSTALLMODE}" == "currentUser"
-      StrCpy $INSTDIR "$LOCALAPPDATA\Shisa.ai\JouzuDesktop"
+      StrCpy $INSTDIR "$JouzuRoot"
     !endif
 
     Call RestorePreviousInstallLocation
@@ -729,6 +763,10 @@ Section Install
 
   ; Create uninstaller
   WriteUninstaller "$INSTDIR\uninstall.exe"
+  ; The folder uninstall and update act on (#278).
+  FileOpen $0 "$INSTDIR\${JOUZU_ROOT_RECORD}" w
+  FileWriteUTF16LE $0 "$JouzuRoot"
+  FileClose $0
 
   ; Save $INSTDIR in registry for future installations
   WriteRegStr SHCTX "${MANUPRODUCTKEY}" "" $INSTDIR
@@ -811,6 +849,7 @@ FunctionEnd
 
 Function un.onInit
   !insertmacro SetContext
+  !insertmacro JouzuRecordedRoot
 
   !if "${INSTALLMODE}" == "both"
     !insertmacro MULTIUSER_UNINIT
@@ -846,8 +885,8 @@ Section Uninstall
   ; update or a Setup run over this installation keeps them, like the rest of it (#158).
   ${If} $UpdateMode <> 1
   ${AndIf} $ReinstallMode <> 1
-      RmDir /r "\\?\$LOCALAPPDATA\Shisa.ai\JouzuDesktop\updates"
-    ${If} ${FileExists} "$LOCALAPPDATA\Shisa.ai\JouzuDesktop\updates"
+      RmDir /r "\\?\$JouzuRoot\updates"
+    ${If} ${FileExists} "$JouzuRoot\updates"
       SetErrorLevel 1
       IfSilent +2
       MessageBox MB_OK|MB_ICONSTOP "$(jouzuRemoveFailed)"
@@ -860,12 +899,12 @@ Section Uninstall
     ; Preferences and credentials are removed only by explicit opt-in.
     ${If} $DeleteAppDataCheckboxState = 1
     ${AndIf} $UpdateMode <> 1
-      Delete "$LOCALAPPDATA\Shisa.ai\JouzuDesktop\recent.json"
-      RmDir /r "\\?\$LOCALAPPDATA\Shisa.ai\JouzuDesktop\data"
+      Delete "$JouzuRoot\recent.json"
+      RmDir /r "\\?\$JouzuRoot\data"
       RmDir /r "\\?\$APPDATA\${BUNDLEID}"
       RmDir /r "\\?\$LOCALAPPDATA\${BUNDLEID}"
-      ${If} ${FileExists} "$LOCALAPPDATA\Shisa.ai\JouzuDesktop\data"
-      ${OrIf} ${FileExists} "$LOCALAPPDATA\Shisa.ai\JouzuDesktop\recent.json"
+      ${If} ${FileExists} "$JouzuRoot\data"
+      ${OrIf} ${FileExists} "$JouzuRoot\recent.json"
       ${OrIf} ${FileExists} "$APPDATA\${BUNDLEID}"
       ${OrIf} ${FileExists} "$LOCALAPPDATA\${BUNDLEID}"
         SetErrorLevel 1
@@ -882,10 +921,10 @@ Section Uninstall
   ; own and nothing that noticed.
   ${If} $UpdateMode <> 1
   ${AndIf} $ReinstallMode <> 1
-    RmDir /r "\\?\$LOCALAPPDATA\Shisa.ai\JouzuDesktop\app"
-    RmDir /r "\\?\$LOCALAPPDATA\Shisa.ai\JouzuDesktop\runtime"
-    ${If} ${FileExists} "$LOCALAPPDATA\Shisa.ai\JouzuDesktop\app\*.*"
-    ${OrIf} ${FileExists} "$LOCALAPPDATA\Shisa.ai\JouzuDesktop\runtime\*.*"
+    RmDir /r "\\?\$JouzuRoot\app"
+    RmDir /r "\\?\$JouzuRoot\runtime"
+    ${If} ${FileExists} "$JouzuRoot\app\*.*"
+    ${OrIf} ${FileExists} "$JouzuRoot\runtime\*.*"
       SetErrorLevel 1
       IfSilent +2
       MessageBox MB_OK|MB_ICONSTOP "$(jouzuRemoveFailed)"
@@ -924,8 +963,11 @@ Section Uninstall
   {{/each}}
 
 
-  ; Delete uninstaller
+  ; Delete uninstaller and the record of the folder it acted on
   Delete "$INSTDIR\uninstall.exe"
+  ${If} $UpdateMode <> 1
+    Delete "$INSTDIR\${JOUZU_ROOT_RECORD}"
+  ${EndIf}
 
   {{#each resources_ancestors}}
   RMDir /REBOOTOK "$INSTDIR\\{{this}}"
@@ -990,11 +1032,12 @@ Section Uninstall
     ${EndIf}
     DeleteRegKey /ifempty SHCTX "${MANUKEY}"
     SetShellVarContext current
-    RmDir /r "\\?\$LOCALAPPDATA\Shisa.ai\JouzuDesktop\cache"
-    RmDir /r "\\?\$LOCALAPPDATA\Shisa.ai\JouzuDesktop\tools"
-    RmDir /r "\\?\$LOCALAPPDATA\Shisa.ai\JouzuDesktop\logs"
-    RmDir "$LOCALAPPDATA\Shisa.ai\JouzuDesktop"
-    RmDir "$LOCALAPPDATA\Shisa.ai"
+    RmDir /r "\\?\$JouzuRoot\cache"
+    RmDir /r "\\?\$JouzuRoot\tools"
+    RmDir /r "\\?\$JouzuRoot\logs"
+    RmDir "$JouzuRoot"
+    ${GetParent} "$JouzuRoot" $0
+    RmDir "$0"
   ${EndIf}
 
   !ifmacrodef NSIS_HOOK_POSTUNINSTALL

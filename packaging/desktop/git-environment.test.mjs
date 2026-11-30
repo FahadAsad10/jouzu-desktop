@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, linkSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, linkSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -39,6 +39,9 @@ function workspace(prefix) {
 // spelling; adding PATH beside an inherited Path leaves whichever Windows reads first.
 function withEnv(overrides) {
   const env = { ...process.env };
+  // As the host runs it: Windows PowerShell must resolve its own modules, so a module path inherited from
+  // PowerShell 7 is not passed on (its Security module fails to load in Windows PowerShell).
+  for (const key of Object.keys(env)) if (key.toLowerCase() === 'psmodulepath') delete env[key];
   for (const [name, value] of Object.entries(overrides)) {
     for (const key of Object.keys(env)) if (key.toLowerCase() === name.toLowerCase()) delete env[key];
     env[name] = value;
@@ -127,4 +130,16 @@ test('the report names every location and the version it read', () => {
   assert.equal(report.bundled_present, true);
   assert.equal(report.managed_present, true);
   assert.equal(report.system_present, true);
+});
+
+test('an installation folder too deep for the archive is refused in words, before any download', () => {
+  const space = workspace('git-deep-');
+  // Deep enough that the archive's longest path cannot fit under 260 characters.
+  const deep = join(space.install, 'd'.repeat(Math.max(1, 200 - space.install.length)));
+  const result = run(['-InstallRoot', deep, '-Install'], machineEnv(space));
+  assert.notEqual(result.status, 0);
+  // One line, as the host shows it.
+  assert.equal(result.stderr.trim().split(/\r?\n/).length, 1, result.stderr);
+  assert.match(result.stderr, /path is too long for Git Bash: Windows allows 259 characters in a path, and Git Bash needs \d+ here/);
+  assert.equal(existsSync(join(deep, 'runtime', 'git', 'PortableGit.exe')), false);
 });

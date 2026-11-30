@@ -2,7 +2,7 @@ import {test,expect,type Page} from '@playwright/test';
 import { UI_BASE, stubHost, type HostStub, type Workspace } from './host-control';
 
 // Drives the real onboarding surface through a stateful configuration backend behind the host API.
-async function openSetup(page:Page, initial:{profile?:string|null;modelReady?:boolean;recent?:Workspace[];warm?:()=>unknown}={}) {
+async function openSetup(page:Page, initial:{profile?:string|null;modelReady?:boolean;recent?:Workspace[];warm?:()=>unknown;holdModels?:boolean}={}):Promise<HostStub> {
  await page.addInitScript(()=>{
   localStorage.setItem('jouzu.ui.language','en');
   (window as any).isTauri=true;
@@ -25,7 +25,9 @@ async function openSetup(page:Page, initial:{profile?:string|null;modelReady?:bo
   const timer=setTimeout(()=>{stop();done();resolve(snapshot());},8000);
   const stop=host.onCancel(()=>{clearTimeout(timer);stop();reject(new Error('cancelled'));});
  });
- await stubHost(page,{workspaces:initial.recent,warm:initial.warm,control:(body,host)=>{
+ let stub:HostStub|undefined;
+ await stubHost(page,{workspaces:initial.recent,warm:initial.warm,holdModels:initial.holdModels,control:(body,host)=>{
+  stub=host;
   const action=body?.action;
   if(action==='profile')s.profile=String(body.profile);
   if(action==='shisa-logout'){s.signedIn=false;s.modelReady=false;}
@@ -35,6 +37,8 @@ async function openSetup(page:Page, initial:{profile?:string|null;modelReady?:bo
   return snapshot();
  }});
  await page.goto(UI_BASE);
+ await expect.poll(()=>stub!==undefined).toBe(true);
+ return stub!;
 }
 
 test('a missing model with languages already saved opens the connect-a-model page directly', async ({page}) => {
@@ -95,4 +99,20 @@ test('the start-up screen shows the step the runtime start is at', async ({page}
  release=true;
  await expect(page.getByRole('button',{name:'New session',exact:true})).toBeVisible();
  await expect(line).toHaveCount(0);
+});
+
+test('#276: until the runtime has answered which models exist, no chat is shown', async ({page}) => {
+ const host=await openSetup(page,{modelReady:false,holdModels:true});
+ // A runtime installed on a first run, still to answer: nothing tells a new user from one with a model.
+ const waiting=page.getByRole('region',{name:'Connecting to Jouzu…',exact:true});
+ await expect(waiting).toBeVisible();
+ await page.waitForTimeout(1500);
+ await expect(waiting).toBeVisible();
+ await expect(page.getByRole('heading',{name:'Connect a model'})).toHaveCount(0);
+ const covered=await page.getByRole('button',{name:'New session',exact:true}).click({trial:true,timeout:1000}).then(()=>false,()=>true);
+ expect(covered).toBe(true);
+ // It answers: no model at all, so the setup page opens.
+ host.answerModels();
+ await expect(page.getByRole('heading',{name:'Connect a model'})).toBeVisible();
+ await expect(waiting).toHaveCount(0);
 });

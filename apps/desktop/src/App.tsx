@@ -40,7 +40,7 @@ import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from ".
 import { Button } from "./components/ui/button";
 import { JouzuLoader } from "./components/ui/jouzu-loader";
 import { Progress } from "./components/ui/progress";
-import { catalogReview, configFailureText, messages, locales, resolveLocale, type Locale } from "./i18n";
+import { catalogReview, configFailureText, installationFailureText, messages, locales, resolveLocale, type Locale } from "./i18n";
 import { ChatTextProvider, chatTexts, explain } from "./chat-text";
 import { type Workspace } from "./history";
 import { parseDiagnostics, type Diagnostics } from "./diagnostics";
@@ -241,6 +241,10 @@ export function App() {
   // There is no setup wizard: a missing runtime auto-prepares, and the model
   // page shows only while the runtime reports that it has no model at all.
   const needsSetup = runtimeModels !== null && runtimeModels.length === 0;
+  // Whether a model is set up is unknown until the runtimes first answered: a
+  // chat shown before that could be sent from with no model at all (#276).
+  const modelsAnswered = useRef(false);
+  if (runtimeModels !== null) modelsAnswered.current = true;
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if ((event.ctrlKey || event.metaKey) && event.key === ",") {
@@ -532,7 +536,7 @@ export function App() {
   // The prepare page renders the host's installation: its step, its real bytes,
   // and a failure with its reason and Retry. No choices.
   const step = installation?.state === "installing" ? installation.step ?? "" : "";
-  const prepareError = installation?.state === "failed" ? installation.error?.params.message ?? t.prepareFailed : installAsked;
+  const prepareError = installation?.state === "failed" ? installationFailureText(t, installation.error) ?? t.prepareFailed : installAsked;
   const downloaded = installation?.downloaded ?? 0;
   const total = installation?.total ?? null;
   const preparePercent = step === "node" && total ? Math.max(3, (downloaded / total) * 40) : step === "packages" ? 55 : step === "verify" ? 90 : step === "tools" ? 95 : 6;
@@ -664,7 +668,7 @@ export function App() {
                     targets:[installation?.state === "update-required" || (installation?.state === "failed" && installation.action === "update") ? installation.expectedVersion ?? null : null, updater.version],
                     progress:installation?.state === "installing" ? (installation.step === "node" && installation.total ? (installation.downloaded ?? 0) / installation.total * 100 : undefined) : updater.progress,
                     configured:[false,!!components?.desktopUpdaterConfigured],
-                    errors:[installation?.state === "failed" ? installation.error?.params.message ?? null : installAsked, updater.error],
+                    errors:[installation?.state === "failed" ? installationFailureText(t, installation.error) : installAsked, updater.error],
                     notes:['',updater.notes ?? ''],
                     sources:['', ''],
                     channel: updater.channel && components?.desktopUpdaterConfigured ? { value: updater.channel, set: value => void updater.setChannel(value) } : undefined,
@@ -675,7 +679,7 @@ export function App() {
                     check:()=>{if(installation?.state === "failed")void runtimeOperation(installation.action ?? "install");void updater.refresh();},
                     install:index=>{if(index===0)void runtimeOperation("update");else void updater.install();}
                   }}/>
-                  {state?.platform === "windows" && <div className="rounded-lg border border-border"><GitBashSection locale={locale} state={(installation?.tools?.git ?? null) as GitBashState | null} busy={installBusy} error={installation?.state === "ready" ? installation.error?.params.message ?? installAsked : installAsked} install={() => void runtimeOperation("install")} /><TerminalSection locale={locale} state={(installation?.tools?.terminal ?? null) as TerminalState | null} busy={installBusy} error={installation?.state === "ready" ? installation.error?.params.message ?? installAsked : installAsked} install={() => void runtimeOperation("install")} /><CommandEntrySection locale={locale} /></div>}
+                  {state?.platform === "windows" && <div className="rounded-lg border border-border"><GitBashSection locale={locale} state={(installation?.tools?.git ?? null) as GitBashState | null} busy={installBusy} error={installation?.state === "ready" ? installationFailureText(t, installation.error) ?? installAsked : installAsked} install={() => void runtimeOperation("install")} /><TerminalSection locale={locale} state={(installation?.tools?.terminal ?? null) as TerminalState | null} busy={installBusy} error={installation?.state === "ready" ? installationFailureText(t, installation.error) ?? installAsked : installAsked} install={() => void runtimeOperation("install")} /><CommandEntrySection locale={locale} /></div>}
                   {diagnostics !== null && diagnostics.crashes.length > 0 && <Card className="border-border shadow-none">
                     <CardHeader><CardTitle>{t.crashTitle}</CardTitle><CardDescription>{t.crashHint}</CardDescription></CardHeader>
                     <CardContent className="space-y-3">{diagnostics.crashes.map(record => <div key={record.path} className="space-y-1 rounded-lg border border-border p-3">
@@ -723,7 +727,7 @@ export function App() {
           </div>
         </DialogContent>
       </Dialog>
-      {entryBooting && !entryReady.current && loadingScreen(
+      {((entryBooting && !entryReady.current) || (!modelsAnswered.current && entryWarm?.state !== "failed")) && loadingScreen(
         entryWarm?.state === "starting" && entryWarm.since !== null ? t.warming.replace("{s}", String(Math.max(0, Math.round((bootNow - entryWarm.since) / 1000)))) : t.connecting,
         entryWarm?.state === "failed" ? { message: t.warmingFailed, detail: entryWarm.error ?? "", onRetry: () => retryEntryWarm.current() } : undefined,
         entryWarm?.state === "starting" ? warmStepText(entryWarm) : undefined,

@@ -93,6 +93,23 @@ test('a failed installation shows its reason, and Retry asks the host to install
   await expect(page.getByText(/runtime files are missing/i)).toHaveCount(0);
 });
 
+// #270: a folder too deep for Windows is named in the person's language, with
+// the characters needed and allowed, never as an npm log path.
+for (const [language, words] of [['en', /path is too long: a runtime package’s setup step needs 260 characters there, and Windows allows 258/], ['ja', /パスが長すぎます。ランタイムパッケージのセットアップにはそこで 260 文字が必要/]] as const) {
+  test(`a folder too deep for Windows says so in words (${language})`, async ({ page }) => {
+    await page.addInitScript(value => localStorage.setItem('jouzu.ui.language', value), language);
+    await desktopWindow(page);
+    await stubHost(page, {
+      workspaces,
+      control: settings,
+      installation: { state: 'failed', action: 'install', error: { code: 'runtime-install-path-too-long', params: { part: 'packages', folder: 'C:\\deep', needed: 260, limit: 258, message: "The installation folder's path is too long." } }, tools: null },
+    });
+    await page.goto(UI_BASE);
+    await expect(page.getByText(words)).toBeVisible();
+    await expect(page.getByText(/A complete log/)).toHaveCount(0);
+  });
+}
+
 test('an installation that goes away while the window is open shows the prepare page again', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('jouzu.ui.language', 'en'));
   await desktopWindow(page);

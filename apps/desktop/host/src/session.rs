@@ -6202,6 +6202,10 @@ pub struct SessionManager {
     managed: Option<ManagedRuntime>,
     /// `enable_warm_runtime` was asked for; the pool starts when the runtime is found.
     warm_wanted: AtomicBool,
+    /// The runtimes' answers about models and image providers. One for the
+    /// life of the host, so whoever watches it from the start (AppView) also
+    /// hears the answers of a runtime installed later (#276).
+    known: Arc<KnownModels>,
     home: PathBuf,
     runtime_home: PathBuf,
     sessions: Mutex<HashMap<String, Arc<Session>>>,
@@ -6325,6 +6329,7 @@ impl SessionManager {
         let waiting = Arc::new(crate::waiting_messages::WaitingMessages::new(Some(home.join("waiting-messages.json"))));
         let config = std::sync::OnceLock::new();
         let prepare = Arc::new(std::sync::OnceLock::new());
+        let known = Arc::new(KnownModels::new());
         if let Some(spec) = spec {
             let _ = config.set(SessionConfig {
                 spec,
@@ -6336,7 +6341,7 @@ impl SessionManager {
                 events,
                 warm: Arc::new(std::sync::OnceLock::new()),
                 prepare: prepare.clone(),
-                known: Arc::new(KnownModels::new()),
+                known: known.clone(),
                 providers: providers.clone(),
                 runs: runs.clone(),
                 waiting: waiting.clone(),
@@ -6349,6 +6354,7 @@ impl SessionManager {
             config,
             managed: None,
             warm_wanted: AtomicBool::new(false),
+            known,
             home,
             runtime_home,
             sessions: Mutex::new(HashMap::new()),
@@ -6445,7 +6451,7 @@ impl SessionManager {
                 events: managed.events.clone(),
                 warm: Arc::new(std::sync::OnceLock::new()),
                 prepare: self.prepare.clone(),
-                known: Arc::new(KnownModels::new()),
+                known: self.known.clone(),
                 providers: self.providers.clone(),
                 runs: self.runs.clone(),
                 waiting: self.waiting.clone(),
@@ -7735,17 +7741,17 @@ impl SessionManager {
         }
     }
 
-    /// The runtimes' latest answers about models and image providers.
-    pub fn known_models(&self) -> Option<Arc<KnownModels>> {
-        self.config.get().map(|config| config.known.clone())
+    /// The runtimes' latest answers about models and image providers. It
+    /// exists before any runtime does: on a first launch the runtime is
+    /// installed after the host started.
+    pub fn known_models(&self) -> Arc<KnownModels> {
+        self.known.clone()
     }
 
     /// A configuration change: the runtimes' earlier answers about models no
     /// longer hold.
     pub fn forget_known_models(&self) {
-        if let Some(config) = self.config.get() {
-            config.known.forget();
-        }
+        self.known.forget();
     }
 
     /// A configuration change: every open session's runtime reads it again
@@ -7790,12 +7796,12 @@ impl SessionManager {
     pub async fn runtime_models(&self) -> Option<Result<Value, ApiError>> {
         // Only the warm runtime is asked: every settings change restarts it, so
         // its list is the current one. A session's runtime may predate the change.
-        let known = self.config.get().map(|config| config.known.clone());
+        let known = &self.known;
         let Some(runtime) = self.warm_runtime().and_then(|pool| pool.ready_runtime()) else {
-            let models = known.map(|known| known.list()).unwrap_or_default();
+            let models = known.list();
             return (!models.is_empty()).then(|| Ok(json!({ "models": models })));
         };
-        let configured = known.as_ref().map(|known| known.generation());
+        let configured = known.generation();
         let id = format!("models-{}", random_id());
         let answer = runtime
             .request(
@@ -7803,7 +7809,7 @@ impl SessionManager {
                 Duration::from_secs(10),
             )
             .await;
-        if let (Some(known), Some(configured), Ok(answer)) = (&known, configured, &answer) {
+        if let Ok(answer) = &answer {
             if let Some(models) = answer.get("models").and_then(Value::as_array) {
                 known.remember_list(configured, models);
             }
