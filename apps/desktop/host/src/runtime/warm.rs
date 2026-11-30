@@ -26,8 +26,8 @@ use tokio::sync::{mpsc, Notify};
 use crate::known_models::KnownModels;
 
 /// Prepares the Jouzu home before runtimes start in it: the host writes what a
-/// runtime would otherwise write when it starts (its settings' shell and npm
-/// values, its profile). `Err` is the reason, for the start-up screen.
+/// runtime's entry script wrote at each start before (its settings' shell and
+/// npm values, #268). `Err` is the reason, for the start-up screen.
 pub type Preparer = Arc<dyn Fn() -> futures_util::future::BoxFuture<'static, Result<(), String>> + Send + Sync>;
 
 /// Whether the Jouzu home is ready for runtimes to start in it.
@@ -118,12 +118,14 @@ struct Inner {
     spawning: Option<(u64, Option<PathBuf>)>,
     /// Stopped for good (the host is shutting down): nothing starts again.
     stopped: bool,
-    /// Whether the home is prepared. No runtime starts in it before: a runtime
-    /// that found its profile unapplied would apply it under a lock it does not
-    /// wait for and that a stopped start leaves behind (#94 #146 #269), and the
-    /// runtime's settings are written by the host, not by each start (#268).
-    /// Once prepared, a runtime start writes nothing shared: runtimes may start
-    /// side by side, and one stopped while it starts leaves nothing behind.
+    /// A runtime has answered since the host started (or since settings that
+    /// runtimes apply at start changed). Until then the runtime may still have
+    /// to apply its profile, which it does under a lock it does not wait for: a
+    /// second runtime starting beside the first exits with code 1 (#94). So
+    /// until one has answered, only one runtime starts at a time.
+    converged: bool,
+    /// Whether the home is prepared: the runtimes' settings are written by the
+    /// host, not by each start (#268), so no runtime starts before they are.
     prepared: Prepared,
     /// Raised by each preparation, so a late answer of an older one is ignored.
     preparation: u64,
@@ -294,6 +296,7 @@ impl WarmPool {
                 attaching: 0,
                 spawning: None,
                 stopped: false,
+                converged: false,
                 prepared: Prepared::Done,
                 preparation: 0,
             }),
@@ -581,6 +584,7 @@ impl WarmPool {
                         // taking one, or a client asking again, resets them.
                         slot.ready_ms = Some(slot.started_at.elapsed().as_millis() as u64);
                         slot.state = Some(state.clone());
+                        inner.converged = true;
                     }
                     pool.ready.notify_waiters();
                     pool.notify();
@@ -777,13 +781,29 @@ impl WarmPool {
         Attaching(Some(self.clone()))
     }
 
+    /// A session's runtime answered: the runtime's start-up work (its profile)
+    /// is done, so runtimes may start side by side from now on.
+    pub fn converged(&self) {
+        let changed = {
+            let mut inner = self.lock();
+            !std::mem::replace(&mut inner.converged, true)
+        };
+        if changed {
+            self.notify();
+        }
+    }
+
     /// Whether a session that found no runtime to take must wait before it
-    /// starts its own: the home is not prepared yet. A preparation that failed
-    /// does not hold it: its runtime then meets the same problem and says so.
+    /// starts its own: the home is not prepared yet, or no runtime has answered
+    /// yet and another one is booting (the pool's, still being spawned, or one
+    /// a session is attaching to). A preparation that failed does not hold it:
+    /// its runtime then meets the same problem and says so.
     pub fn must_wait(self: &Arc<Self>) -> bool {
         self.prepare();
         let inner = self.lock();
-        !inner.stopped && matches!(inner.prepared, Prepared::Needed | Prepared::Running)
+        !inner.stopped
+            && (matches!(inner.prepared, Prepared::Needed | Prepared::Running)
+                || (!inner.converged && (inner.spawning.is_some() || inner.attaching > 0)))
     }
 
     /// Wait until `must_wait` is false, up to `timeout`.
@@ -868,9 +888,10 @@ impl WarmPool {
             inner.failures = 0;
             inner.generation += 1;
             inner.error = None;
-            // What changed was written by the host's configuration operation, not
-            // by the next runtime's start: nothing to prepare again. A runtime
-            // stopped here, started or not, leaves nothing behind.
+            // What changed (a profile, a sign-in) is applied by the next runtime
+            // that starts; let it start alone again. The settings the host
+            // prepares are not among them: nothing to prepare again.
+            inner.converged = false;
             std::mem::take(&mut inner.slots)
         };
         for slot in slots {
@@ -900,6 +921,7 @@ impl WarmPool {
             inner.stopped = false;
             inner.failures = 0;
             inner.error = None;
+            inner.converged = false;
             // A new installation (another runtime version, another entry
             // script) is prepared before its first runtime starts.
             if self.preparer.get().is_some() {

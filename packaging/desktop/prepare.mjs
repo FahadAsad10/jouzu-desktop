@@ -1,17 +1,17 @@
-// Prepares the Jouzu home before the host starts runtimes in it (#268 #269 #146 #94).
+// Prepares the Jouzu home before the host starts runtimes in it (#268).
 //
-// The host is the only writer of what runtimes would otherwise write when they start: the
-// shell and npm values in the runtime's settings, and the bundled profile. It runs this
+// The host is the only writer of the shell and npm values in the runtime's settings, which
+// the runtime entry script (bootstrap.mjs) used to rewrite at every start. It runs this
 // program once, through its configuration queue, before any runtime starts (when it
-// starts, and after the runtime installation changed). A runtime then finds its profile
-// applied, so it starts without taking `state/profile.lock`, and the runtime bootstrap
-// writes nothing: a runtime stopped while it starts leaves nothing behind, and runtimes
-// can start side by side.
+// starts, and after the runtime installation changed). The settings file is written only
+// when one of these values changes, so a read-only file the values already match is left
+// as it is, and a runtime start writes nothing to it.
 //
 // Run like control.mjs: `node --input-type=module --eval <this> -- <root> <app>`, with
 // `JOUZU_HOME` set and one JSON request on stdin: `{ "shell": "<bash>" | null }`. It
-// writes one JSON line: `{ settings, profile }`, or `{ error, reason }` with exit code 1.
-// It imports only Node built-ins and the installed runtime by absolute path.
+// writes one JSON line: `{ settings }`, or `{ error, reason }` with exit code 1.
+// It imports only Node built-ins and, like bootstrap.mjs did, the installed runtime's
+// paths and its lock package by absolute path.
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -27,20 +27,17 @@ const fact = (error, file, named = false) => {
   const text = `${code}${typeof error?.syscall === 'string' ? ` (${error.syscall})` : ''}`;
   return typeof where === 'string' ? `${where}: ${text}` : text;
 };
-let stage = 'start';
-let manager = null;
 try {
   const request = JSON.parse(readFileSync(0, 'utf8') || '{}');
   const shell = typeof request.shell === 'string' && request.shell ? request.shell : undefined;
   const { resolveJouzuPaths } = await load('paths');
   const paths = resolveJouzuPaths({ homeOverride: process.env.JOUZU_HOME });
 
-  // 1. The shell and npm this installation carries, in the runtime's settings. The file is
+  // The shell and npm this installation carries, in the runtime's settings. The file is
   // the person's: it is written only when one of these values changes, never a value the
   // person set (launcher-runtime.json records which values were written here). A file that
   // cannot be locked, read or written is left as it is, and the answer says why; runtimes
   // still start, with the file as it is.
-  stage = 'settings';
   const settingsPath = join(paths.agentDir, 'settings.json');
   const markerPath = join(paths.agentDir, 'launcher-runtime.json');
   const npmCommand = [process.execPath, join(dirname(process.execPath), 'node_modules', 'npm', 'bin', 'npm-cli.js')];
@@ -86,30 +83,9 @@ try {
     }
   }
 
-  // 2. The profile, chosen by the runtime's own rule for a start without a terminal, and
-  // applied by the runtime's own function. Already applied, this changes nothing and takes
-  // no lock. A conflict or a held lock is the answer, with its reason.
-  stage = 'profile';
-  const { resolveProfileSelection } = await load('runtime');
-  const { loadBundledProfile } = await load('profiles');
-  manager = await load('profile-manager');
-  const { loadMetadata } = await load('metadata');
-  const selection = resolveProfileSelection(paths, { env: process.env });
-  const applied = manager.applyProfile(loadBundledProfile(selection.id), paths, loadMetadata().jouzuVersion);
-  const profile = { id: selection.id, status: applied.changed ? 'applied' : 'unchanged' };
-  console.log(JSON.stringify({ schemaVersion: 1, settings, profile }));
+  console.log(JSON.stringify({ schemaVersion: 1, settings }));
 } catch (error) {
-  // Only local facts are relayed: the file and the system's code, or the runtime's own
-  // wording of a profile it refuses (a conflict lists files; a held lock says so).
-  let reason = fact(error);
-  if (error?.name === 'ProfileConflictError' && manager) {
-    try { reason = manager.formatProfilePlan(error.plan); } catch { reason = String(error.message); }
-  } else if (error?.name === 'ProfileStateError') reason = String(error.message);
-  reason = reason.slice(0, 4000);
-  console.log(JSON.stringify({
-    error: stage === 'profile' ? 'Jouzu could not apply its profile.' : 'Jouzu could not prepare its settings.',
-    stage,
-    reason,
-  }));
+  // Only local facts are relayed: the file and the system's code.
+  console.log(JSON.stringify({ error: 'Jouzu could not prepare its settings.', reason: fact(error).slice(0, 4000) }));
   process.exitCode = 1;
 }

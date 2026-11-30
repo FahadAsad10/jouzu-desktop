@@ -10,8 +10,8 @@ use std::path::PathBuf;
 /// failing at spawn time.
 pub const SCRIPT: &str = include_str!("../../../../../packaging/desktop/control.mjs");
 pub const MAX_SCRIPT_BYTES: usize = 24 * 1024;
-/// Prepares the Jouzu home before runtimes start in it (the runtime's settings,
-/// its profile), run the same way as `SCRIPT`.
+/// Prepares the Jouzu home before runtimes start in it (the runtime's settings),
+/// run the same way as `SCRIPT`.
 pub const PREPARE_SCRIPT: &str = include_str!("../../../../../packaging/desktop/prepare.mjs");
 
 #[derive(Debug, Clone)]

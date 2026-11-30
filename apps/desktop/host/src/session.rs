@@ -2588,6 +2588,8 @@ impl Session {
         // Start the next warm runtime only now: on a busy machine a second
         // runtime booting beside this one would slow down the one the user waits for.
         if let Some(pool) = self.config.warm.get() {
+            // This runtime answered, so its start-up work is done (#94).
+            pool.converged();
             let pool = pool.clone();
             let workspace = PathBuf::from(self.runtime_cwd());
             tokio::spawn(async move { pool.aim(&workspace) });
@@ -5609,10 +5611,11 @@ impl Session {
         }
         let mut booting = None;
         if let Some(pool) = self.config.warm.get() {
-            // Nothing to take, and the Jouzu home is not prepared yet: a runtime
-            // started now would apply the profile itself, under a lock that a
-            // second start or a stopped one breaks (#94 #269). Wait for the
-            // host to prepare it, then try again.
+            // Nothing to take, and the Jouzu home is not prepared yet (#268), or
+            // the pool is spawning one or another session's runtime is booting
+            // and none has answered yet: this runtime may have to apply its
+            // profile, which fails at once when another runtime holds the lock
+            // (#94). Wait for that, then try again.
             if pool.must_wait() {
                 log(
                     &self.home,
@@ -6366,7 +6369,7 @@ impl SessionManager {
 
     /// Set once by the host when it starts, before the warm runtime: the Jouzu
     /// home is prepared with `preparer` before any runtime starts in it, and
-    /// again after the installation changed (#268 #269 #146 #94).
+    /// again after the installation changed (#268).
     pub fn prepare_with(&self, preparer: crate::runtime::warm::Preparer) {
         let _ = self.prepare.set(preparer);
     }

@@ -115,8 +115,8 @@ const ENVIRONMENT_ENTRIES: usize = 256;
 /// again, so no runtime is replaced after it.
 static PREPARE: Kind = Kind { name: "prepare", fields: &[], reads: true };
 
-/// What a preparation answered: `Ok` with its outcome (the settings and the
-/// profile), or `Err` with the reason no runtime can start yet.
+/// What a preparation answered: `Ok` with its outcome (the settings), or `Err`
+/// with the reason no runtime can start yet.
 type PrepareReply = tokio::sync::oneshot::Sender<Result<Value, String>>;
 
 fn invalid(message: impl Into<String>) -> ApiError {
@@ -538,7 +538,7 @@ impl ControlManager {
     /// Prepare the Jouzu home before runtimes start in it, in turn with every
     /// other configuration operation, so nothing writes the runtime's files
     /// beside it. `app` is the runtime app the host starts (the folder of its
-    /// `bootstrap.mjs`): the profile is the one that runtime would apply.
+    /// `bootstrap.mjs`): its Node and npm are the values written.
     /// `shell` is the Git Bash runtimes are given. Resolves to the outcome, or
     /// to the reason the home could not be prepared.
     pub fn prepare(

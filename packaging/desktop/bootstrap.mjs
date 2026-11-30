@@ -24,9 +24,8 @@ process.env.npm_execpath = npm;
 process.env.npm_node_execpath = process.execPath;
 process.env.npm_config_cache = join(paths.cacheDir, "npm");
 process.env.npm_config_prefix = join(paths.configDir, "npm");
-// The runtime's settings (shell, npm) and its profile are written by the host before it
-// starts runtimes (prepare.mjs), never here: a runtime start writes nothing the person or
-// another runtime shares, so a read-only settings file cannot stop it (#268) and a runtime
-// stopped while it starts leaves no lock behind (#269 #146 #94).
+// The runtime's settings (shell, npm) are written by the host before it starts runtimes
+// (prepare.mjs), only when they change, never here: a read-only settings file cannot stop
+// a runtime start (#268).
 process.argv = [process.execPath, cli, ...args];
 await import(pathToFileURL(cli));

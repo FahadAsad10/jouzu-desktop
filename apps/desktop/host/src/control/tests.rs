@@ -335,7 +335,7 @@ async fn a_new_shisa_sign_in_clears_the_refusals_of_its_providers() {
     assert!(answers.view().get("openai").is_some(), "{}", answers.view());
 }
 
-/// The host prepares the Jouzu home through the same queue (#268 #94): after
+/// The host prepares the Jouzu home through the same queue (#268): after
 /// what was queued before it, never beside it. Its outcome is kept with the
 /// results (a settings file it could not write says why there), it replaces no
 /// runtime, and a failure answers the reason.
@@ -348,8 +348,8 @@ async fn the_home_is_prepared_in_turn_with_the_other_operations() {
         r#"import {{ readFileSync, appendFileSync }} from 'node:fs';
 const request = JSON.parse(readFileSync(0, 'utf8'));
 appendFileSync({log:?}, 'prepare:' + (request.shell ?? '') + '\n');
-if (request.shell === 'fail') {{ console.log(JSON.stringify({{ error: 'Jouzu could not apply its profile.', reason: 'conflict' }})); process.exit(1); }}
-console.log(JSON.stringify({{ schemaVersion: 1, settings: {{ status: 'failed', reason: 'settings.json: EPERM (open)' }}, profile: {{ id: 'core', status: 'applied' }} }}));
+if (request.shell === 'fail') {{ console.log(JSON.stringify({{ error: 'Jouzu could not prepare its settings.', reason: 'settings.json: not JSON' }})); process.exit(1); }}
+console.log(JSON.stringify({{ schemaVersion: 1, settings: {{ status: 'failed', reason: 'settings.json: EPERM (open)' }} }}));
 "#
     );
     let control = Arc::new(Arc::try_unwrap(control).ok().unwrap().with_prepare_script(&prepare));
@@ -360,7 +360,7 @@ console.log(JSON.stringify({{ schemaVersion: 1, settings: {{ status: 'failed', r
     });
     control.enqueue("provider-key", &json!({ "provider": "a", "token": "sleep:300" })).unwrap();
     let answer = control.prepare(root.path().join("app"), Some(std::path::PathBuf::from("bash"))).await.unwrap();
-    assert_eq!(answer["profile"]["status"], "applied");
+    assert_eq!(answer["settings"]["status"], "failed");
     assert_eq!(actions(root.path()), ["provider-key:sleep:300", "prepare:bash"]);
     let view = settled(&control).await;
     let last = &view["config"]["lastResult"]["prepare"];
@@ -370,5 +370,5 @@ console.log(JSON.stringify({{ schemaVersion: 1, settings: {{ status: 'failed', r
     // The key replaced the runtimes; preparing did not.
     assert_eq!(changes.load(Ordering::SeqCst), 1);
     let error = control.prepare(root.path().join("app"), Some(std::path::PathBuf::from("fail"))).await.unwrap_err();
-    assert_eq!(error, "Jouzu could not apply its profile.");
+    assert_eq!(error, "Jouzu could not prepare its settings.");
 }

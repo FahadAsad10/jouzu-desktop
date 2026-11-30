@@ -9,28 +9,11 @@ import { dirname, join } from 'node:path';
 // `node --input-type=module --eval <script> -- <root> <app>`, one JSON request on stdin.
 const script = readFileSync(new URL('./prepare.mjs', import.meta.url), 'utf8');
 
-// A stand-in runtime with the modules prepare.mjs loads. Its profile manager writes
-// `applied.json` naming the profile, or throws the runtime's conflict error when the
-// home holds a `conflict` file.
+// A stand-in runtime with the modules prepare.mjs loads.
 const runtimeModules = {
   'jouzu/package.json': '{"name":"jouzu","version":"0.0.0"}',
   'jouzu/dist/paths.js': `import { join } from 'node:path';
 export const resolveJouzuPaths = ({ homeOverride }) => ({ home: homeOverride, agentDir: join(homeOverride, 'agent'), configDir: homeOverride, stateDir: join(homeOverride, 'state') });`,
-  'jouzu/dist/runtime.js': `export const resolveProfileSelection = () => ({ id: 'core', source: 'default', needsFirstRunInput: false });`,
-  'jouzu/dist/profiles.js': `export const loadBundledProfile = id => ({ id });`,
-  'jouzu/dist/metadata.js': `export const loadMetadata = () => ({ jouzuVersion: '0.2.5' });`,
-  'jouzu/dist/profile-manager.js': `import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
-export class ProfileConflictError extends Error { constructor(plan) { super('profile plan contains conflicts'); this.name = 'ProfileConflictError'; this.plan = plan; } }
-export const formatProfilePlan = plan => 'conflict: ' + plan.targets.join(', ');
-export function applyProfile(profile, paths) {
-  if (existsSync(join(paths.home, 'conflict'))) throw new ProfileConflictError({ targets: ['skills/x/SKILL.md'] });
-  const file = join(paths.stateDir, 'applied.json');
-  if (existsSync(file) && JSON.parse(readFileSync(file, 'utf8')).id === profile.id) return { changed: false };
-  mkdirSync(paths.stateDir, { recursive: true });
-  writeFileSync(file, JSON.stringify(profile));
-  return { changed: true };
-}`,
   // proper-lockfile's shape: lock() resolves to a release function; a held lock refuses.
   'proper-lockfile/package.json': '{"name":"proper-lockfile","main":"index.js"}',
   'proper-lockfile/index.js': `const { mkdirSync, rmSync } = require('node:fs');
@@ -72,14 +55,14 @@ const readOnlyHolds = (() => {
   return holds;
 })();
 
-test('the first preparation writes the shell and npm, keeps what the person set, and applies the profile', () => {
+test('the first preparation writes the shell and npm and keeps what the person set', () => {
   const f = fixture();
   try {
     mkdirSync(dirname(f.settings), { recursive: true });
     writeFileSync(f.settings, JSON.stringify({ theme: 'dark', npmCommand: ['custom-npm'] }));
     const { status, answer } = run(f);
     assert.equal(status, 0);
-    assert.deepEqual(answer, { schemaVersion: 1, settings: { status: 'written' }, profile: { id: 'core', status: 'applied' } });
+    assert.deepEqual(answer, { schemaVersion: 1, settings: { status: 'written' } });
     const settings = json(f.settings);
     assert.equal(settings.theme, 'dark');
     assert.equal(settings.shellPath, 'C:/Git/bin/bash.exe');
@@ -91,7 +74,7 @@ test('the first preparation writes the shell and npm, keeps what the person set,
   }
 });
 
-test('a prepared home is left as it is: the settings file is not replaced and the profile is not applied again', () => {
+test('a prepared home is left as it is: the settings file is not replaced', () => {
   const f = fixture();
   try {
     assert.equal(run(f).status, 0);
@@ -100,7 +83,6 @@ test('a prepared home is left as it is: the settings file is not replaced and th
     const { status, answer } = run(f);
     assert.equal(status, 0);
     assert.deepEqual(answer.settings, { status: 'unchanged' });
-    assert.deepEqual(answer.profile, { id: 'core', status: 'unchanged' });
     const after = statSync(f.settings);
     assert.equal(after.mtimeMs, before.mtimeMs);
     assert.equal(after.ino, before.ino, 'the same file, not a replacement');
@@ -111,7 +93,7 @@ test('a prepared home is left as it is: the settings file is not replaced and th
   }
 });
 
-test('a read-only settings file that needs a change is reported with its reason, and the profile is still applied', { skip: !readOnlyHolds && 'this system writes read-only files' }, () => {
+test('a read-only settings file that needs a change is reported with its reason', { skip: !readOnlyHolds && 'this system writes read-only files' }, () => {
   const f = fixture();
   try {
     assert.equal(run(f).status, 0);
@@ -121,7 +103,6 @@ test('a read-only settings file that needs a change is reported with its reason,
     assert.equal(status, 0);
     assert.equal(answer.settings.status, 'failed');
     assert.match(answer.settings.reason, /settings\.json: E(PERM|ACCES)/);
-    assert.equal(answer.profile.status, 'unchanged');
     assert.equal(json(f.settings).shellPath, 'C:/Git/bin/bash.exe', 'the file is left as it is');
     assert.equal(readFileSync(f.marker, 'utf8'), marker, 'the record still names what the file holds');
     chmodSync(f.settings, 0o644);
@@ -142,19 +123,6 @@ test('a settings file that is not JSON is left alone and named', () => {
     assert.match(answer.settings.reason, /settings\.json: not JSON/);
     assert.equal(readFileSync(f.settings, 'utf8'), '{ not json');
     assert.ok(!existsSync(f.marker));
-  } finally {
-    rmSync(f.root, { recursive: true, force: true });
-  }
-});
-
-test('a profile the runtime refuses is the answer, with the files it names', () => {
-  const f = fixture();
-  try {
-    mkdirSync(f.home, { recursive: true });
-    writeFileSync(join(f.home, 'conflict'), '');
-    const { status, answer } = run(f);
-    assert.equal(status, 1);
-    assert.deepEqual(answer, { error: 'Jouzu could not apply its profile.', stage: 'profile', reason: 'conflict: skills/x/SKILL.md' });
   } finally {
     rmSync(f.root, { recursive: true, force: true });
   }

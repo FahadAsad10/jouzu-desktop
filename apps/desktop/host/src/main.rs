@@ -189,9 +189,9 @@ async fn main() -> ExitCode {
             });
         }
     }
-    // The host writes what a runtime would otherwise write when it starts (its
-    // settings' shell and npm values, its profile), once, in turn with the other
-    // configuration operations, before any runtime starts (#268 #269 #146 #94).
+    // The host writes what the runtime entry script wrote at each start before
+    // (the settings' shell and npm values), only when they change, in turn with
+    // the other configuration operations, before any runtime starts (#268).
     {
         let control = control.clone();
         let weak = std::sync::Arc::downgrade(&sessions);
