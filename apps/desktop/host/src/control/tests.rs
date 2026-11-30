@@ -359,7 +359,7 @@ console.log(JSON.stringify({{ schemaVersion: 1, settings: {{ status: 'failed', r
         counted.fetch_add(1, Ordering::SeqCst);
     });
     control.enqueue("provider-key", &json!({ "provider": "a", "token": "sleep:300" })).unwrap();
-    let answer = control.prepare(Some(std::path::PathBuf::from("bash"))).await.unwrap();
+    let answer = control.prepare(root.path().join("app"), Some(std::path::PathBuf::from("bash"))).await.unwrap();
     assert_eq!(answer["profile"]["status"], "applied");
     assert_eq!(actions(root.path()), ["provider-key:sleep:300", "prepare:bash"]);
     let view = settled(&control).await;
@@ -369,6 +369,6 @@ console.log(JSON.stringify({{ schemaVersion: 1, settings: {{ status: 'failed', r
     assert_eq!(last["text"], "settings.json: EPERM (open)");
     // The key replaced the runtimes; preparing did not.
     assert_eq!(changes.load(Ordering::SeqCst), 1);
-    let error = control.prepare(Some(std::path::PathBuf::from("fail"))).await.unwrap_err();
+    let error = control.prepare(root.path().join("app"), Some(std::path::PathBuf::from("fail"))).await.unwrap_err();
     assert_eq!(error, "Jouzu could not apply its profile.");
 }

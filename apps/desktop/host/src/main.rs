@@ -197,8 +197,15 @@ async fn main() -> ExitCode {
         let weak = std::sync::Arc::downgrade(&sessions);
         let log_home = home.clone();
         sessions.prepare_with(std::sync::Arc::new(move || {
-            let shell = weak.upgrade().and_then(|sessions| sessions.runtime_bash());
-            let answer = control.prepare(shell);
+            let sessions = weak.upgrade();
+            let shell = sessions.as_ref().and_then(|sessions| sessions.runtime_bash());
+            // The Jouzu app the runtimes start from (the folder of their
+            // `bootstrap.mjs`). A runtime that is not started from one (a test
+            // double) has no Jouzu home to prepare.
+            let Some(app) = sessions.as_ref().and_then(|sessions| sessions.runtime_app()) else {
+                return Box::pin(async { Ok(()) });
+            };
+            let answer = control.prepare(app, shell);
             let log_home = log_home.clone();
             Box::pin(async move {
                 let answer = answer.await;
