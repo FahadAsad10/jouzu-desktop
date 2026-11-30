@@ -82,8 +82,10 @@ export interface Installation {
   version?: string | null;
   nodeVersion?: string | null;
   expectedVersion?: string;
-  /** `failed`: why. `ready`: why the last operation on it (a tool) failed. */
-  error?: { code: string; params: { message?: string } };
+  /** `failed`: why. `ready`: why the last operation on it (a tool) failed.
+   *  `runtime-install-path-too-long` and `runtime-install-npm-failed` carry
+   *  their facts in `params`; every code carries the host's reason in `params.message`. */
+  error?: { code: string; params: { message?: string } & Record<string, unknown> };
   /** `ready`: an operation that replaces nothing that runs (installing a tool). */
   operation?: { action: "install" | "update" | "repair"; step?: string; tool?: string };
   /** Windows: the Git Bash and Windows Terminal reports for Settings; `null` elsewhere. */
