@@ -6,14 +6,20 @@
  * before the user acts instead of on their first message.
  */
 import { useEffect, useState } from "react";
-import type { RuntimeApi, WarmRuntime } from "./api/jouzu-api";
+import type { RuntimeApi, WarmRuntime, WarmStep } from "./api/jouzu-api";
 
 export interface WarmView {
   state: WarmRuntime["state"] | "unknown";
   /** When this client saw the warm-up start (ms since epoch); drives the timer. */
   since: number | null;
   error: string | null;
+  /** While starting: the step the host says the start is at (#269). */
+  step?: WarmStep | null;
+  /** While starting: when the host gives up on it, in ms. */
+  limitMs?: number | null;
 }
+
+const WARM_STEPS = new Set<string>(["prepare", "process", "loading", "session"]);
 
 const initial: WarmView = { state: "unknown", since: null, error: null };
 
@@ -30,7 +36,9 @@ export function warmBlocks(view: WarmView): boolean {
 export function nextWarmView(previous: WarmView, answer: WarmRuntime, now: number): WarmView {
   if (answer.state === "starting") {
     const elapsed = typeof answer.elapsedMs === "number" ? answer.elapsedMs : 0;
-    return { state: "starting", since: previous.state === "starting" && previous.since ? previous.since : now - elapsed, error: null };
+    const step = answer.step && WARM_STEPS.has(answer.step) ? answer.step : null;
+    const limitMs = typeof answer.limitMs === "number" ? answer.limitMs : null;
+    return { state: "starting", since: previous.state === "starting" && previous.since ? previous.since : now - elapsed, error: null, step, limitMs };
   }
   return { state: answer.state, since: null, error: answer.state === "failed" ? answer.error ?? "The runtime could not start." : null };
 }

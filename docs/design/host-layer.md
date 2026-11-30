@@ -112,6 +112,21 @@ describes no screens; what a person sees is in the UI document.
   failure the command returns `model-unavailable` with the runtime's text; the
   session keeps its model. The host writes no default.
 - The thinking level is the runtime's: the host follows `thinking_level_changed`.
+- **Preparing the Jouzu home.** No runtime starts before the host has prepared
+  the home: once when the pool starts, and again after the installation
+  changed. The host runs `prepare.mjs` through the configuration queue (in turn
+  with every other write): it writes the shell and npm values in the runtime's
+  `settings.json` only when they change, never a value the person set, and
+  applies the profile the runtime would apply, by the runtime's own rule and
+  function. A runtime start then writes nothing shared: it finds its profile
+  applied and takes no `profile.lock`, and the runtime's entry script writes no
+  file. Runtimes start side by side, and one stopped while it starts leaves
+  nothing behind (#94 #146 #269). A settings file that cannot be written does
+  not stop runtimes; the reason is the result of `prepare` (#268). A profile the
+  runtime refuses (a conflict) is the start-up screen's reason, with Retry.
+- The warm status names the step the start the screen waits for is at
+  (`prepare`, `process`, `loading`, `session`) and the limit after which the
+  host gives up on it and says why (`limitMs`). The screen renders both.
 - A new session starts its runtime when it is created (a warm one when ready).
   Its file is the runtime's own: the blank session a runtime opens at start in
   its folder. A new session takes over that session as it is (the warm

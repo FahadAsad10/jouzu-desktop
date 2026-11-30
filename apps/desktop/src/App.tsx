@@ -511,12 +511,20 @@ export function App() {
   </>}</div>;
   // The one loading page: its title line says what is happening; a failure shows
   // below it with the detail to copy and a retry.
-  const loadingScreen = (title: string, failure?: { message: string; detail: string; onRetry: () => void }) => <main className="fixed inset-0 z-40 flex h-screen w-full flex-col overflow-hidden bg-background">
+  // The step the host says the runtime start is at, and when it gives up (#269):
+  // a long start is never a silent one.
+  const warmStepText = (view: WarmView) => {
+    const step = view.step === "prepare" ? t.warmPrepare : view.step === "process" ? t.warmProcess : view.step === "loading" ? t.warmLoading : view.step === "session" ? t.warmSession : "";
+    const limit = typeof view.limitMs === "number" && view.limitMs > 0 ? t.warmLimit.replace("{s}", String(Math.round(view.limitMs / 1000))) : "";
+    return [step, limit].filter(Boolean).join(" · ") || undefined;
+  };
+  const loadingScreen = (title: string, failure?: { message: string; detail: string; onRetry: () => void }, detail?: string) => <main className="fixed inset-0 z-40 flex h-screen w-full flex-col overflow-hidden bg-background">
     {firstRunControls}
     {onboardingBanner(title, undefined, 0.7, true)}
     <section aria-label={title} className="flex shrink-0 flex-col items-center gap-4 px-6 pb-14 pt-8">
       <span role="status" aria-live="polite" className="sr-only">{title}</span>
       <Progress value={null} className="w-full max-w-xl" />
+      {detail && !failure && <p className="text-center text-sm text-muted-foreground" data-testid="warm-step">{detail}</p>}
       {failure && <div className="flex w-full max-w-xl flex-col items-center gap-3"><p className="text-sm text-muted-foreground" role="alert">{failure.message}</p><div className="flex w-full items-center gap-2 rounded-lg border border-border bg-card py-2 pl-3 pr-1"><code className="select-text min-w-0 flex-1 truncate text-xs text-muted-foreground" title={failure.detail}>{failure.detail}</code><Button variant="ghost" className="shrink-0" aria-label={t.copy} title={t.copy} onClick={() => void copyStatusError(failure.detail)}>{statusCopied ? <Check className="text-primary" /> : <Copy />}</Button></div><Button onClick={failure.onRetry}>{t.retry}</Button></div>}
     </section>
   </main>;
@@ -718,6 +726,7 @@ export function App() {
       {entryBooting && !entryReady.current && loadingScreen(
         entryWarm?.state === "starting" && entryWarm.since !== null ? t.warming.replace("{s}", String(Math.max(0, Math.round((bootNow - entryWarm.since) / 1000)))) : t.connecting,
         entryWarm?.state === "failed" ? { message: t.warmingFailed, detail: entryWarm.error ?? "", onRetry: () => retryEntryWarm.current() } : undefined,
+        entryWarm?.state === "starting" ? warmStepText(entryWarm) : undefined,
       )}
     {activePath && <div className="flex min-h-0 flex-1">
       <ChatWorkspace

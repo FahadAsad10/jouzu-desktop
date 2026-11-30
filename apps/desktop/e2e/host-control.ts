@@ -43,6 +43,8 @@ export async function stubHost(
     installation?: Record<string, unknown>;
     /** `POST /v1/runtime/{action}`: the stub's installation answers through `host.installation`. */
     runtime?: (action: string, host: HostStub) => void;
+    /** `/v1/runtime/warm`: the warm runtime's state. Absent: `off`. */
+    warm?: () => unknown;
   },
 ) {
   const workspaces = [...(options.workspaces ?? [])];
@@ -153,7 +155,7 @@ export async function stubHost(
       return route.fulfill(json(view.tools));
     }
     if (path === "/v1/tools/refresh" && method === "POST") { answer(); return route.fulfill(json(view.tools)); }
-    if (path === "/v1/runtime/warm") return route.fulfill(json({ state: "off" }));
+    if (path === "/v1/runtime/warm") return route.fulfill(json(options.warm?.() ?? { state: "off" }));
     const runtime = /^\/v1\/runtime\/(install|update|repair)$/.exec(path);
     if (runtime && method === "POST") {
       const started = view.installation?.state !== "installing";
