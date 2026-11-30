@@ -109,6 +109,7 @@ impl Installer for Managed {
             return Found::Absent;
         };
         if policy::is_mandatory(&version)
+            || !runtime::bootstrap_current(&self.root)
             || !runtime::node_whole(&self.root)
             || !tools::git_present(&self.root)
         {

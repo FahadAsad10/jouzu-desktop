@@ -411,6 +411,29 @@ fn install_runtime(managed: &Path, home: &Path, progress: Progress) -> Result<St
     Ok(version)
 }
 
+/// Whether the installed entry script is this build's. The host owns it (ADR 0029):
+/// an install made by an earlier build keeps that build's script until the host
+/// writes its own (#268: the earlier one rewrote the runtime's settings at every start).
+pub fn bootstrap_current(managed: &Path) -> bool {
+    std::fs::read(managed.join("app").join("bootstrap.mjs")).is_ok_and(|bytes| bytes == BOOTSTRAP.as_bytes())
+}
+
+/// Write this build's entry script over an earlier one: a new file renamed into
+/// place, so a runtime or `jz` starting at that moment reads one or the other whole.
+fn write_bootstrap(app: &Path) -> Result<(), String> {
+    let target = app.join("bootstrap.mjs");
+    if std::fs::read(&target).is_ok_and(|bytes| bytes == BOOTSTRAP.as_bytes()) {
+        return Ok(());
+    }
+    let staged = app.join(format!("bootstrap.mjs.{:016x}.tmp", rand::random::<u64>()));
+    std::fs::write(&staged, BOOTSTRAP)
+        .and_then(|_| std::fs::rename(&staged, &target))
+        .map_err(|error| {
+            let _ = std::fs::remove_file(&staged);
+            format!("Could not update the runtime's entry script: {error}")
+        })
+}
+
 /// The runtime version this desktop build requires.
 pub fn expected_version() -> &'static str {
     JOUZU_VERSION
@@ -425,6 +448,7 @@ pub fn install(managed: &Path, home: &Path, progress: Progress) -> Result<String
     let app = managed.join("app");
     let version = if app.join("bootstrap.mjs").is_file() {
         let installed = installed_version(&app)?;
+        write_bootstrap(&app)?;
         if installed == JOUZU_VERSION {
             installed
         } else {
@@ -530,6 +554,24 @@ mod tests {
         let error = install_runtime(managed.path(), &managed.path().join("data"), &|_| {}).unwrap_err();
         assert!(error.contains("already installed"), "{error}");
         assert_eq!(std::fs::read(managed.path().join("app/bootstrap.mjs")).unwrap(), b"existing");
+    }
+
+    /// #268: an entry script written by an earlier build is replaced by this
+    /// build's, and only when it differs.
+    #[test]
+    fn an_earlier_entry_script_is_replaced_by_this_builds() {
+        let managed = tempfile::tempdir().unwrap();
+        let app = managed.path().join("app");
+        std::fs::create_dir_all(&app).unwrap();
+        std::fs::write(app.join("bootstrap.mjs"), b"earlier").unwrap();
+        assert!(!bootstrap_current(managed.path()));
+        write_bootstrap(&app).unwrap();
+        assert!(bootstrap_current(managed.path()));
+        let written = std::fs::metadata(app.join("bootstrap.mjs")).unwrap().modified().unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        write_bootstrap(&app).unwrap();
+        assert_eq!(std::fs::metadata(app.join("bootstrap.mjs")).unwrap().modified().unwrap(), written);
+        assert_eq!(std::fs::read_dir(&app).unwrap().count(), 1, "no staged file is left");
     }
 
     /// The real thing: Node from nodejs.org and jouzu from the official npm registry.

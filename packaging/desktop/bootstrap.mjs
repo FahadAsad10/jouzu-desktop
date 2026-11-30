@@ -1,8 +1,5 @@
-import { createRequire } from "node:module";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, delimiter, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { randomUUID } from "node:crypto";
 
 const root = dirname(fileURLToPath(import.meta.url));
 const app = join(root, "node_modules", "jouzu");
@@ -27,24 +24,9 @@ process.env.npm_execpath = npm;
 process.env.npm_node_execpath = process.execPath;
 process.env.npm_config_cache = join(paths.cacheDir, "npm");
 process.env.npm_config_prefix = join(paths.configDir, "npm");
-mkdirSync(paths.agentDir, { recursive: true });
-const settingsPath = join(paths.agentDir, "settings.json");
-const markerPath = join(paths.agentDir, "launcher-runtime.json");
-const require = createRequire(join(app, "package.json"));
-const lock = require("proper-lockfile");
-const release = await lock.lock(settingsPath, { realpath: false, retries: { retries: 20, minTimeout: 50, maxTimeout: 200 } });
-try {
-  const read = path => existsSync(path) ? JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, "")) : {};
-  const settings = read(settingsPath);
-  const previous = read(markerPath);
-  if (shell && (!settings.shellPath || settings.shellPath === previous.shellPath)) settings.shellPath = shell;
-  const npmCommand = [process.execPath, npm];
-  if (!settings.npmCommand || JSON.stringify(settings.npmCommand) === JSON.stringify(previous.npmCommand)) settings.npmCommand = npmCommand;
-  for (const [path, data] of [[settingsPath, settings], [markerPath, { shellPath: shell, npmCommand }]]) {
-    const temporary = `${path}.${randomUUID()}.tmp`;
-    writeFileSync(temporary, `${JSON.stringify(data, null, 2)}\n`);
-    renameSync(temporary, path);
-  }
-} finally { await release(); }
+// The runtime's settings (shell, npm) and its profile are written by the host before it
+// starts runtimes (prepare.mjs), never here: a runtime start writes nothing the person or
+// another runtime shares, so a read-only settings file cannot stop it (#268) and a runtime
+// stopped while it starts leaves no lock behind (#269 #146 #94).
 process.argv = [process.execPath, cli, ...args];
 await import(pathToFileURL(cli));
