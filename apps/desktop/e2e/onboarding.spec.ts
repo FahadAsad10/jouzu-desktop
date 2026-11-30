@@ -2,7 +2,7 @@ import {test,expect,type Page} from '@playwright/test';
 import { UI_BASE, stubHost, type HostStub, type Workspace } from './host-control';
 
 // Drives the real onboarding surface through a stateful configuration backend behind the host API.
-async function openSetup(page:Page, initial:{profile?:string|null;modelReady?:boolean;recent?:Workspace[]}={}) {
+async function openSetup(page:Page, initial:{profile?:string|null;modelReady?:boolean;recent?:Workspace[];warm?:()=>unknown}={}) {
  await page.addInitScript(()=>{
   localStorage.setItem('jouzu.ui.language','en');
   (window as any).isTauri=true;
@@ -25,7 +25,7 @@ async function openSetup(page:Page, initial:{profile?:string|null;modelReady?:bo
   const timer=setTimeout(()=>{stop();done();resolve(snapshot());},8000);
   const stop=host.onCancel(()=>{clearTimeout(timer);stop();reject(new Error('cancelled'));});
  });
- await stubHost(page,{workspaces:initial.recent,control:(body,host)=>{
+ await stubHost(page,{workspaces:initial.recent,warm:initial.warm,control:(body,host)=>{
   const action=body?.action;
   if(action==='profile')s.profile=String(body.profile);
   if(action==='shisa-logout'){s.signedIn=false;s.modelReady=false;}
@@ -74,4 +74,25 @@ test('a configured model opens the workspace', async ({page}) => {
  await openSetup(page,{modelReady:true,recent:[{id:'w1',path:'C:/Projects/Jouzu',environment:{kind:'windows'}}]});
  await expect(page.getByRole('button',{name:'New session',exact:true})).toBeVisible();
  await expect(page.getByRole('heading',{name:'Connect a model'})).toHaveCount(0);
+});
+
+// #269: while the folder's runtime starts, the start-up screen says which step
+// the host reports the start is at, and when the host gives up on it, not only
+// the seconds it has taken.
+test('the start-up screen shows the step the runtime start is at', async ({page}) => {
+ const steps=['prepare','process','loading'];
+ let step=0;
+ let release=false;
+ await openSetup(page,{modelReady:true,recent:[{id:'w1',path:'C:/Projects/Jouzu',environment:{kind:'windows'}}],
+  warm:()=>release?{state:'ready',workspace:'C:/Projects/Jouzu'}:{state:'starting',step:steps[step],limitMs:300000,elapsedMs:1000}});
+ const line=page.getByTestId('warm-step');
+ await expect(page.getByRole('heading',{name:/Starting the Jouzu runtime for this folder/})).toBeVisible();
+ await expect(line).toHaveText("Preparing Jouzu's settings · gives up after 300 s and says why");
+ step=1;
+ await expect(line).toHaveText('Starting the runtime process · gives up after 300 s and says why');
+ step=2;
+ await expect(line).toHaveText('Loading Node and extensions · gives up after 300 s and says why');
+ release=true;
+ await expect(page.getByRole('button',{name:'New session',exact:true})).toBeVisible();
+ await expect(line).toHaveCount(0);
 });

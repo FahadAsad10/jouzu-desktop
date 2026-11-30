@@ -26,9 +26,13 @@ These names are already on users' disks; renaming them would move data or break
 installs that update in place ([0018](0018-one-data-home-never-copied.md)):
 
 - `data/launcher-environment.bin`: environment variables saved in Settings.
-- `launcher-runtime.json` in the Jouzu agent folder, written by the runtime bootstrap.
-- `JOUZU_LAUNCHER_BASH`: read by `app/bootstrap.mjs`, which is not rewritten once it
-  exists.
+- `launcher-runtime.json` in the Jouzu agent folder: the shell and npm values written
+  into the runtime's settings. Written by the runtime bootstrap up to 1.1.5-rc.3; since
+  then by the host before runtimes start (`prepare.mjs`).
+- `JOUZU_LAUNCHER_BASH`: read by `app/bootstrap.mjs`. Up to 1.1.5-rc.3 the entry script
+  was not rewritten once it existed; since then the host replaces one that differs from
+  its build's (ADR 0029), because the earlier script rewrote the settings at every start
+  (#268).
 
 ## Does not mean
 

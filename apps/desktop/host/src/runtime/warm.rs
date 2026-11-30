@@ -25,6 +25,23 @@ use tokio::sync::{mpsc, Notify};
 
 use crate::known_models::KnownModels;
 
+/// Prepares the Jouzu home before runtimes start in it: the host writes what a
+/// runtime's entry script wrote at each start before (its settings' shell and
+/// npm values, #268). `Err` is the reason, for the start-up screen.
+pub type Preparer = Arc<dyn Fn() -> futures_util::future::BoxFuture<'static, Result<(), String>> + Send + Sync>;
+
+/// Whether the Jouzu home is ready for runtimes to start in it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Prepared {
+    /// Nothing to prepare (no preparer), or prepared for the installation in use.
+    Done,
+    /// Not prepared yet: the next `fill` prepares it first.
+    Needed,
+    Running,
+    /// The last preparation failed; a client's retry prepares again.
+    Failed(String),
+}
+
 use super::{process, RuntimeEvent, RuntimeSupervisor, SpawnSpec};
 
 /// How long a warm runtime may take to answer its first request.
@@ -107,6 +124,11 @@ struct Inner {
     /// second runtime starting beside the first exits with code 1 (#94). So
     /// until one has answered, only one runtime starts at a time.
     converged: bool,
+    /// Whether the home is prepared: the runtimes' settings are written by the
+    /// host, not by each start (#268), so no runtime starts before they are.
+    prepared: Prepared,
+    /// Raised by each preparation, so a late answer of an older one is ignored.
+    preparation: u64,
 }
 
 /// Blank runtimes kept warm. The entry session is the fifth runtime.
@@ -160,6 +182,11 @@ impl Inner {
     fn state(&self) -> WarmState {
         if self.slots.iter().any(|slot| slot.ready_ms.is_some()) {
             WarmState::Ready
+        } else if matches!(self.prepared, Prepared::Failed(_)) && self.slots.is_empty() && self.spawning.is_none() {
+            WarmState::Failed
+        } else if !self.stopped && matches!(self.prepared, Prepared::Needed | Prepared::Running) {
+            // Preparing the home is the first step of the start the screen waits for.
+            WarmState::Starting
         } else if !self.slots.is_empty() || self.spawning.is_some() || (self.attaching > 0 && !self.stopped && self.failures < MAX_FAILURES) {
             // A session attaching to a runtime it took holds the next start back
             // (see `attaching`); the pool starts one as soon as it is done. Until
@@ -170,6 +197,37 @@ impl Inner {
             WarmState::Failed
         } else {
             WarmState::Off
+        }
+    }
+
+    /// What the start the screen waits for is doing now, while the pool is
+    /// starting: `prepare` (the host prepares the home), `process` (the
+    /// process is being started), `loading` (started, not answered yet:
+    /// Node and the extensions load) or `session` (a session is taking over a
+    /// runtime it took). `None` when nothing starts.
+    fn step(&self) -> Option<&'static str> {
+        if self.state() != WarmState::Starting {
+            return None;
+        }
+        if matches!(self.prepared, Prepared::Needed | Prepared::Running) {
+            return Some("prepare");
+        }
+        if let Some(index) = self.next() {
+            return Some(if self.slots[index].ready_ms.is_some() { "session" } else { "loading" });
+        }
+        if self.spawning.is_some() {
+            return Some("process");
+        }
+        (self.attaching > 0).then_some("session")
+    }
+
+    fn error(&self) -> Option<String> {
+        if !self.slots.is_empty() || self.spawning.is_some() {
+            return None;
+        }
+        match &self.prepared {
+            Prepared::Failed(reason) => Some(reason.clone()),
+            _ => self.error.clone(),
         }
     }
 
@@ -193,6 +251,7 @@ pub struct WarmPool {
     /// Where a warm runtime's answers about models are kept, so a new session
     /// shows them before its own runtime has answered.
     known: std::sync::OnceLock<Arc<KnownModels>>,
+    preparer: std::sync::OnceLock<Preparer>,
 }
 
 impl WarmPool {
@@ -238,12 +297,65 @@ impl WarmPool {
                 spawning: None,
                 stopped: false,
                 converged: false,
+                prepared: Prepared::Done,
+                preparation: 0,
             }),
             changed: Box::new(changed),
             ready: Notify::new(),
             moved: Notify::new(),
             known: std::sync::OnceLock::new(),
+            preparer: std::sync::OnceLock::new(),
         })
+    }
+
+    /// Prepare the home with `preparer` before any runtime starts in it, and
+    /// again whenever the installation changed (`resume`). Set before the
+    /// first `fill`.
+    pub fn prepare_with(&self, preparer: Preparer) {
+        if self.preparer.set(preparer).is_ok() {
+            self.lock().prepared = Prepared::Needed;
+        }
+    }
+
+    /// Start preparing the home when it needs it. `true` while it is not
+    /// prepared: nothing may start yet.
+    fn prepare(self: &Arc<Self>) -> bool {
+        let generation = {
+            let mut inner = self.lock();
+            match inner.prepared {
+                Prepared::Done => return false,
+                Prepared::Running | Prepared::Failed(_) => return true,
+                Prepared::Needed if inner.stopped => return true,
+                Prepared::Needed => {}
+            }
+            let Some(preparer) = self.preparer.get().cloned() else {
+                inner.prepared = Prepared::Done;
+                return false;
+            };
+            inner.prepared = Prepared::Running;
+            inner.preparation += 1;
+            (inner.preparation, preparer)
+        };
+        let (generation, preparer) = generation;
+        self.notify();
+        let pool = self.clone();
+        tokio::spawn(async move {
+            let result = preparer().await;
+            {
+                let mut inner = pool.lock();
+                if inner.preparation != generation || inner.prepared != Prepared::Running {
+                    return;
+                }
+                inner.prepared = match result {
+                    Ok(()) => Prepared::Done,
+                    Err(reason) => Prepared::Failed(reason),
+                };
+            }
+            pool.ready.notify_waiters();
+            pool.notify();
+            pool.fill();
+        });
+        true
     }
 
     /// Keep each warm runtime's answers about models in `known`.
@@ -264,9 +376,13 @@ impl WarmPool {
         let next = inner.next().map(|index| &inner.slots[index]);
         json!({
             "state": inner.state().as_str(),
+            "step": inner.step(),
+            // How long a start may take before the pool gives up on it and
+            // reports why (a client can show it beside the elapsed time).
+            "limitMs": READY_TIMEOUT.as_millis() as u64,
             "elapsedMs": next.map(|slot| slot.started_at.elapsed().as_millis() as u64),
             "readyMs": next.and_then(|slot| slot.ready_ms),
-            "error": if inner.slots.is_empty() && inner.spawning.is_none() { inner.error.clone() } else { None },
+            "error": inner.error(),
             "taken": inner.taken,
             "pid": next.map(|slot| slot.runtime.pid()),
             "warm": inner.slots.len(),
@@ -300,6 +416,15 @@ impl WarmPool {
     /// Its reservation is released and the next one taken under one lock, so
     /// the pool never reads "off" in between.
     fn fill_replacing(self: &Arc<Self>, replacing: Option<u64>) {
+        if self.prepare() {
+            if replacing.is_some() {
+                let mut inner = self.lock();
+                if inner.spawning.as_ref().map(|(spawning, _)| *spawning) == replacing {
+                    inner.spawning = None;
+                }
+            }
+            return;
+        }
         let (generation, workspace) = {
             let mut inner = self.lock();
             if replacing.is_some() && inner.spawning.as_ref().map(|(spawning, _)| *spawning) == replacing {
@@ -669,15 +794,20 @@ impl WarmPool {
     }
 
     /// Whether a session that found no runtime to take must wait before it
-    /// starts its own: no runtime has answered yet and another one is booting
-    /// (the pool's, still being spawned, or one a session is attaching to).
-    pub fn must_wait(&self) -> bool {
+    /// starts its own: the home is not prepared yet, or no runtime has answered
+    /// yet and another one is booting (the pool's, still being spawned, or one
+    /// a session is attaching to). A preparation that failed does not hold it:
+    /// its runtime then meets the same problem and says so.
+    pub fn must_wait(self: &Arc<Self>) -> bool {
+        self.prepare();
         let inner = self.lock();
-        !inner.converged && !inner.stopped && (inner.spawning.is_some() || inner.attaching > 0)
+        !inner.stopped
+            && (matches!(inner.prepared, Prepared::Needed | Prepared::Running)
+                || (!inner.converged && (inner.spawning.is_some() || inner.attaching > 0)))
     }
 
     /// Wait until `must_wait` is false, up to `timeout`.
-    pub async fn wait_turn(&self, timeout: Duration) {
+    pub async fn wait_turn(self: &Arc<Self>, timeout: Duration) {
         let deadline = Instant::now() + timeout;
         loop {
             let moved = self.moved.notified();
@@ -721,10 +851,14 @@ impl WarmPool {
         self.lock().recent.clone()
     }
 
-    /// A session needs a runtime but none is warm: allow the pool to try again
-    /// after earlier failures.
+    /// A session needs a runtime but none is warm, or a client retries: allow
+    /// the pool to try again after earlier failures, preparation included.
     pub fn reset_failures(&self) {
-        self.lock().failures = 0;
+        let mut inner = self.lock();
+        inner.failures = 0;
+        if matches!(inner.prepared, Prepared::Failed(_)) {
+            inner.prepared = Prepared::Needed;
+        }
     }
 
     /// Wait until a warm runtime is ready or the warm-up failed, up to
@@ -755,7 +889,8 @@ impl WarmPool {
             inner.generation += 1;
             inner.error = None;
             // What changed (a profile, a sign-in) is applied by the next runtime
-            // that starts; let it start alone again.
+            // that starts; let it start alone again. The settings the host
+            // prepares are not among them: nothing to prepare again.
             inner.converged = false;
             std::mem::take(&mut inner.slots)
         };
@@ -787,6 +922,11 @@ impl WarmPool {
             inner.failures = 0;
             inner.error = None;
             inner.converged = false;
+            // A new installation (another runtime version, another entry
+            // script) is prepared before its first runtime starts.
+            if self.preparer.get().is_some() {
+                inner.prepared = Prepared::Needed;
+            }
             inner.generation += 1;
         }
         self.notify();

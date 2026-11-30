@@ -226,6 +226,8 @@ pub struct SessionConfig {
     pub events: Option<Arc<crate::events::EventHub>>,
     /// The runtime started ahead of need, shared by every session.
     pub warm: Arc<std::sync::OnceLock<Arc<WarmPool>>>,
+    /// Prepares the Jouzu home before runtimes start in it (`prepare_with`).
+    pub prepare: Arc<std::sync::OnceLock<crate::runtime::warm::Preparer>>,
     /// The runtimes' latest answers about models (`known_models`).
     pub known: Arc<KnownModels>,
     /// What replies said about each provider's sign-in (`provider_answers`).
@@ -5609,10 +5611,11 @@ impl Session {
         }
         let mut booting = None;
         if let Some(pool) = self.config.warm.get() {
-            // Nothing to take, but the pool is spawning one or another session's
-            // runtime is booting, and none has answered yet: this runtime may
-            // have to apply its profile, which fails at once when another
-            // runtime holds the lock (#94). Wait for that one, then try again.
+            // Nothing to take, and the Jouzu home is not prepared yet (#268), or
+            // the pool is spawning one or another session's runtime is booting
+            // and none has answered yet: this runtime may have to apply its
+            // profile, which fails at once when another runtime holds the lock
+            // (#94). Wait for that, then try again.
             if pool.must_wait() {
                 log(
                     &self.home,
@@ -6215,6 +6218,8 @@ pub struct SessionManager {
     /// The runtime installation (ADR 0029). When set, no runtime starts while
     /// it is not `ready`.
     installation: std::sync::OnceLock<Arc<crate::installation::Installation>>,
+    /// Shared with every `SessionConfig` (`prepare_with`).
+    prepare: Arc<std::sync::OnceLock<crate::runtime::warm::Preparer>>,
 }
 
 /// How long after a configuration change open sessions wait before they
@@ -6319,6 +6324,7 @@ impl SessionManager {
         let runs = Arc::new(crate::run_marks::RunMarks::new(Some(home.join("session-runs.json"))));
         let waiting = Arc::new(crate::waiting_messages::WaitingMessages::new(Some(home.join("waiting-messages.json"))));
         let config = std::sync::OnceLock::new();
+        let prepare = Arc::new(std::sync::OnceLock::new());
         if let Some(spec) = spec {
             let _ = config.set(SessionConfig {
                 spec,
@@ -6329,6 +6335,7 @@ impl SessionManager {
                 replay_limit,
                 events,
                 warm: Arc::new(std::sync::OnceLock::new()),
+                prepare: prepare.clone(),
                 known: Arc::new(KnownModels::new()),
                 providers: providers.clone(),
                 runs: runs.clone(),
@@ -6350,7 +6357,21 @@ impl SessionManager {
             persisted_cache: Mutex::new(None),
             reload_epoch: Arc::new(AtomicU64::new(0)),
             installation: std::sync::OnceLock::new(),
+            prepare,
         }
+    }
+
+    /// The Git Bash runtimes are given (`JOUZU_LAUNCHER_BASH`), as at their spawn.
+    pub fn runtime_bash(&self) -> Option<PathBuf> {
+        let config = self.config()?;
+        config.bash.clone().or_else(|| config.managed.as_deref().and_then(find_bash))
+    }
+
+    /// Set once by the host when it starts, before the warm runtime: the Jouzu
+    /// home is prepared with `preparer` before any runtime starts in it, and
+    /// again after the installation changed (#268).
+    pub fn prepare_with(&self, preparer: crate::runtime::warm::Preparer) {
+        let _ = self.prepare.set(preparer);
     }
 
     /// Set once by the host when it starts: runtimes start only while the
@@ -6423,6 +6444,7 @@ impl SessionManager {
                 replay_limit: managed.replay_limit,
                 events: managed.events.clone(),
                 warm: Arc::new(std::sync::OnceLock::new()),
+                prepare: self.prepare.clone(),
                 known: Arc::new(KnownModels::new()),
                 providers: self.providers.clone(),
                 runs: self.runs.clone(),
@@ -7680,6 +7702,9 @@ impl SessionManager {
             )
         });
         pool.keep_models_in(config.known.clone());
+        if let Some(preparer) = config.prepare.get() {
+            pool.prepare_with(preparer.clone());
+        }
         config.known.read_reports_in(config.runtime_home.join("agent"));
         pool.fill();
         log(&config.home, "info", "runtime.warm_start", pool.status());
@@ -8117,6 +8142,7 @@ mod environment_tests {
             replay_limit: DEFAULT_REPLAY_LIMIT,
             events: None,
             warm: Arc::new(std::sync::OnceLock::new()),
+            prepare: Arc::new(std::sync::OnceLock::new()),
             known: Arc::new(KnownModels::new()),
             providers: Arc::new(crate::provider_answers::ProviderAnswers::new()),
             runs: Arc::new(crate::run_marks::RunMarks::new(None)),

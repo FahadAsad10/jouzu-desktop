@@ -244,8 +244,15 @@ export interface PromptApi {
 }
 
 /** The runtime the host starts ahead of need (see the host's warm pool). */
+/** What a runtime start is doing, as the host reports it (#269). */
+export type WarmStep = "prepare" | "process" | "loading" | "session";
+
 export interface WarmRuntime {
   state: "off" | "starting" | "ready" | "failed";
+  /** While starting: the step the start is at. */
+  step?: WarmStep | null;
+  /** How long a start may take before the host gives up and reports why. */
+  limitMs?: number | null;
   /** Milliseconds since this warm-up started. */
   elapsedMs?: number | null;
   readyMs?: number | null;

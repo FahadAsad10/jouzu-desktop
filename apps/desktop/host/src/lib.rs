@@ -6101,6 +6101,76 @@ mod session_tests {
         manager.stop_all();
     }
 
+    /// #268: no runtime starts before the host prepared the home (wrote the
+    /// runtimes' settings), the pool's or a session's own; it is prepared once.
+    #[tokio::test]
+    async fn no_runtime_starts_before_the_home_is_prepared() {
+        let (manager, _home, workspace) = manager(50);
+        let runs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = runs.clone();
+        manager.prepare_with(Arc::new(move || {
+            counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Box::pin(async {
+                tokio::time::sleep(Duration::from_millis(800)).await;
+                Ok(())
+            })
+        }));
+        let pool = manager.enable_warm_runtime().expect("warm pool");
+        let status = pool.status();
+        assert_eq!(status["state"], "starting", "{status}");
+        assert_eq!(status["step"], "prepare", "{status}");
+        assert_eq!(status["warm"], 0, "{status}");
+        let folder = workspace.path().to_str().unwrap();
+        // A session with nothing to take waits for the preparation too.
+        let first = manager
+            .create(folder, Some(workspace.path().join("a.jsonl").to_string_lossy().into_owned()), None)
+            .unwrap();
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(first.runtime_pid(), None, "no runtime before the home is prepared");
+        assert!(pool.must_wait(), "{}", pool.status());
+        wait_status(&first, Status::Idle).await;
+        assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 1);
+        manager.stop_all();
+    }
+
+    /// A preparation that fails is the start-up screen's reason, not a silent
+    /// wait; a retry prepares again. A new installation is prepared again too.
+    #[tokio::test]
+    async fn a_failed_preparation_is_shown_with_its_reason_and_retried() {
+        let (manager, _home, workspace) = manager(50);
+        let runs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = runs.clone();
+        manager.prepare_with(Arc::new(move || {
+            let run = counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Box::pin(async move {
+                if run == 0 {
+                    Err("C:\\data\\agent\\settings.json: EPERM (open)".to_string())
+                } else {
+                    Ok(())
+                }
+            })
+        }));
+        let pool = manager.enable_warm_runtime().expect("warm pool");
+        let status = pool.wait_settled(Duration::from_secs(10)).await;
+        assert_eq!(status["state"], "failed", "{status}");
+        assert_eq!(status["error"], "C:\\data\\agent\\settings.json: EPERM (open)");
+        assert!(status["step"].is_null(), "{status}");
+        // The client's retry (aim) prepares again.
+        pool.reset_failures();
+        pool.aim(workspace.path());
+        let status = pool.wait_settled(Duration::from_secs(10)).await;
+        assert_eq!(status["state"], "ready", "{status}");
+        assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 2);
+        // A replaced installation is prepared before its first runtime.
+        pool.stop();
+        pool.resume();
+        assert_eq!(pool.status()["step"], "prepare");
+        let status = pool.wait_settled(Duration::from_secs(10)).await;
+        assert_eq!(status["state"], "ready", "{status}");
+        assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 3);
+        manager.stop_all();
+    }
+
     #[tokio::test]
     async fn opening_an_old_session_takes_the_warm_runtime() {
         let (manager, _home, workspace) = manager(50);

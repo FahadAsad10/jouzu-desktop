@@ -48,7 +48,7 @@ None of these is fixed in the desktop.
 | Problem | State |
 |---|---|
 | An image refused by the provider is resent every turn | Filed: jouzu#54 |
-| Concurrent starts race for `profile.lock`; the loser exits with code 1 | Filed: jouzu#55 |
+| Concurrent starts race for `profile.lock`; the loser exits with code 1; a start stopped while it holds the lock leaves it for 30 minutes | Filed: jouzu#55, fixed on jouzu main (jouzu#78), not yet released. Until the desktop takes a release with it, runtimes start one at a time until one has answered |
 | A session file is written before any conversation | Filed: jouzu#56 |
 | TextGuard / Flow: messages under RPC, read-only state, structured Flow state, recovery hints, abort while input is handled, cache the agent can modify | Filed: jouzu#57–#62 |
 | Choosing Simplified Chinese falls back to English (locale not reviewed) | Not filed; to be confirmed |

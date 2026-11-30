@@ -189,6 +189,34 @@ async fn main() -> ExitCode {
             });
         }
     }
+    // The host writes what the runtime entry script wrote at each start before
+    // (the settings' shell and npm values), only when they change, in turn with
+    // the other configuration operations, before any runtime starts (#268).
+    {
+        let control = control.clone();
+        let weak = std::sync::Arc::downgrade(&sessions);
+        let log_home = home.clone();
+        sessions.prepare_with(std::sync::Arc::new(move || {
+            let sessions = weak.upgrade();
+            let shell = sessions.as_ref().and_then(|sessions| sessions.runtime_bash());
+            // The Jouzu app the runtimes start from (the folder of their
+            // `bootstrap.mjs`). A runtime that is not started from one (a test
+            // double) has no Jouzu home to prepare.
+            let Some(app) = sessions.as_ref().and_then(|sessions| sessions.runtime_app()) else {
+                return Box::pin(async { Ok(()) });
+            };
+            let answer = control.prepare(app, shell);
+            let log_home = log_home.clone();
+            Box::pin(async move {
+                let answer = answer.await;
+                match &answer {
+                    Ok(outcome) => log(&log_home, "info", "runtime.prepared", outcome.clone()),
+                    Err(reason) => log(&log_home, "warn", "runtime.prepare_failed", json!({ "reason": reason })),
+                }
+                answer.map(|_| ())
+            })
+        }));
+    }
     // Start a runtime now, while the window shows loading, not when the user
     // sends the first message. Without a `ready` installation it starts when
     // the installation becomes `ready`.
