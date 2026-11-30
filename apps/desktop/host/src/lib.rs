@@ -6072,32 +6072,158 @@ mod session_tests {
         assert_eq!(session.runtime_pid(), None);
     }
 
-    /// #94: until one runtime has answered, a runtime may still have to apply
-    /// its profile under a lock it does not wait for. A session that finds
-    /// nothing to take while another runtime boots waits for it instead of
-    /// starting a second one beside it.
+    /// A preparation that applies the fake runtime's profile (writes the file
+    /// that tells it the profile is applied), after `delay`, counting its runs.
+    fn applying_preparer(
+        applied: std::path::PathBuf,
+        delay: Duration,
+        runs: Arc<std::sync::atomic::AtomicUsize>,
+    ) -> runtime::warm::Preparer {
+        Arc::new(move || {
+            let applied = applied.clone();
+            let runs = runs.clone();
+            Box::pin(async move {
+                runs.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                tokio::time::sleep(delay).await;
+                std::fs::write(&applied, "applied").map_err(|error| error.to_string())
+            })
+        })
+    }
+
+    /// #94: no runtime starts before the home is prepared, the pool's or a
+    /// session's own; then they start side by side, and none applies the
+    /// profile (none takes its lock).
     #[tokio::test]
-    async fn before_any_runtime_answered_runtimes_start_one_at_a_time() {
-        let (manager, _home, workspace) = slow_manager(50);
+    async fn runtimes_start_only_once_the_home_is_prepared_then_side_by_side() {
+        let locks = tempfile::tempdir().unwrap();
+        let lock = locks.path().join("profile.lock");
+        let applied = locks.path().join("applied");
+        let (manager, _home, workspace) = manager_with_env(
+            50,
+            &[
+                ("FAKE_RUNTIME_PROFILE_LOCK", lock.to_str().unwrap()),
+                ("FAKE_RUNTIME_PROFILE_APPLIED", applied.to_str().unwrap()),
+                ("FAKE_RUNTIME_START_DELAY_MS", "300"),
+            ],
+        );
+        let runs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        manager.prepare_with(applying_preparer(applied.clone(), Duration::from_millis(800), runs.clone()));
         let pool = manager.enable_warm_runtime().expect("warm pool");
+        let status = pool.status();
+        assert_eq!(status["state"], "starting", "{status}");
+        assert_eq!(status["step"], "prepare", "{status}");
+        assert_eq!(status["warm"], 0, "{status}");
         let folder = workspace.path().to_str().unwrap();
-        wait_until(|| pool.status()["warm"] == 1).await;
+        // A session with nothing to take waits for the preparation too.
         let first = manager
             .create(folder, Some(workspace.path().join("a.jsonl").to_string_lossy().into_owned()), None)
             .unwrap();
-        wait_until(|| first.runtime_pid().is_some()).await;
-        // The warm runtime, still booting, went to the first session.
+        tokio::time::sleep(Duration::from_millis(300)).await;
+        assert_eq!(first.runtime_pid(), None, "no runtime before the home is prepared");
+        assert!(pool.must_wait(), "{}", pool.status());
+        wait_status(&first, Status::Idle).await;
+        // Prepared once; from now on runtimes start beside each other.
+        assert!(!pool.must_wait());
         let second = manager
             .create(folder, Some(workspace.path().join("b.jsonl").to_string_lossy().into_owned()), None)
             .unwrap();
-        tokio::time::sleep(Duration::from_millis(300)).await;
-        assert_eq!(second.runtime_pid(), None, "no second runtime while the first boots");
-        assert!(pool.must_wait(), "{}", pool.status());
-        wait_status(&first, Status::Idle).await;
-        // Once one answered, the second starts.
         wait_status(&second, Status::Idle).await;
-        assert!(second.runtime_pid().is_some());
         assert_ne!(second.runtime_pid(), first.runtime_pid());
+        assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert!(!lock.exists());
+        manager.stop_all();
+    }
+
+    /// #269 #146: what a stopped start left behind before. The fake runtime
+    /// applies an unapplied profile under a lock, like the runtime; the pool
+    /// stops the scratch runtime while it holds the lock (the window names its
+    /// folder), and every start after it fails on that lock.
+    #[tokio::test]
+    async fn without_preparation_a_runtime_stopped_while_it_starts_leaves_the_lock() {
+        let locks = tempfile::tempdir().unwrap();
+        let lock = locks.path().join("profile.lock");
+        let (manager, _home, workspace) = manager_with_env(
+            50,
+            &[("FAKE_RUNTIME_PROFILE_LOCK", lock.to_str().unwrap()), ("FAKE_RUNTIME_PROFILE_MS", "3000")],
+        );
+        let pool = manager.enable_warm_runtime().expect("warm pool");
+        wait_until(|| lock.exists()).await;
+        pool.aim(workspace.path());
+        wait_until(|| pool.status()["state"] == "failed").await;
+        let error = pool.status()["error"].as_str().unwrap_or_default().to_string();
+        assert!(error.contains("another profile operation is in progress"), "{error}");
+        manager.stop_all();
+    }
+
+    /// #269 #146: with the home prepared, stopping runtimes while they start
+    /// (aimed elsewhere, recycled after each of several quick settings changes)
+    /// leaves nothing behind: the next runtime starts and answers.
+    #[tokio::test]
+    async fn with_the_home_prepared_a_runtime_stopped_while_it_starts_leaves_nothing() {
+        let locks = tempfile::tempdir().unwrap();
+        let lock = locks.path().join("profile.lock");
+        let applied = locks.path().join("applied");
+        let (manager, _home, workspace) = manager_with_env(
+            50,
+            &[
+                ("FAKE_RUNTIME_PROFILE_LOCK", lock.to_str().unwrap()),
+                ("FAKE_RUNTIME_PROFILE_APPLIED", applied.to_str().unwrap()),
+                ("FAKE_RUNTIME_PROFILE_MS", "3000"),
+                ("FAKE_RUNTIME_START_DELAY_MS", "400"),
+            ],
+        );
+        let runs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        manager.prepare_with(applying_preparer(applied.clone(), Duration::ZERO, runs.clone()));
+        let pool = manager.enable_warm_runtime().expect("warm pool");
+        wait_until(|| pool.status()["warm"] == 1).await;
+        pool.aim(workspace.path());
+        for _ in 0..5 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            pool.recycle();
+        }
+        let status = pool.wait_settled(Duration::from_secs(10)).await;
+        assert_eq!(status["state"], "ready", "{status}");
+        assert!(!lock.exists());
+        // Recycling is not a reason to prepare again: the host wrote the change.
+        assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 1);
+        manager.stop_all();
+    }
+
+    /// A preparation that fails is the start-up screen's reason, not a silent
+    /// wait; a retry prepares again. A new installation is prepared again too.
+    #[tokio::test]
+    async fn a_failed_preparation_is_shown_with_its_reason_and_retried() {
+        let (manager, _home, workspace) = manager(50);
+        let runs = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let counted = runs.clone();
+        manager.prepare_with(Arc::new(move || {
+            let run = counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Box::pin(async move {
+                if run == 0 {
+                    Err("C:\\data\\agent\\settings.json: EPERM (open)".to_string())
+                } else {
+                    Ok(())
+                }
+            })
+        }));
+        let pool = manager.enable_warm_runtime().expect("warm pool");
+        let status = pool.wait_settled(Duration::from_secs(10)).await;
+        assert_eq!(status["state"], "failed", "{status}");
+        assert_eq!(status["error"], "C:\\data\\agent\\settings.json: EPERM (open)");
+        assert!(status["step"].is_null(), "{status}");
+        // The client's retry (aim) prepares again.
+        pool.reset_failures();
+        pool.aim(workspace.path());
+        let status = pool.wait_settled(Duration::from_secs(10)).await;
+        assert_eq!(status["state"], "ready", "{status}");
+        assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 2);
+        // A replaced installation is prepared before its first runtime.
+        pool.stop();
+        pool.resume();
+        assert_eq!(pool.status()["step"], "prepare");
+        let status = pool.wait_settled(Duration::from_secs(10)).await;
+        assert_eq!(status["state"], "ready", "{status}");
+        assert_eq!(runs.load(std::sync::atomic::Ordering::SeqCst), 3);
         manager.stop_all();
     }
 
@@ -6349,8 +6475,7 @@ mod session_tests {
         let marker = marker.path().join("exited");
         let (manager, _home, workspace) =
             manager_with_env(50, &[("FAKE_RUNTIME_EXIT_ON_SWITCH_ONCE", marker.to_str().unwrap()), ("FAKE_RUNTIME_START_DELAY_MS", "300")]);
-        // Taken while still starting: no runtime has answered yet, so the pool
-        // lets one start at a time (#94).
+        // Taken while still starting.
         let pool = manager.enable_warm_runtime().expect("warm pool");
         assert_eq!(pool.status()["state"], "starting");
         let path = workspace.path().join("old.jsonl");

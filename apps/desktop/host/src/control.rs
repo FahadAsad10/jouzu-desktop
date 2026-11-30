@@ -110,6 +110,15 @@ const KINDS: &[Kind] = &[
 
 const ENVIRONMENT_ENTRIES: usize = 256;
 
+/// Preparing the Jouzu home before runtimes start (`prepare.mjs`). The host asks
+/// for it itself; no client can. It changes nothing a running runtime reads
+/// again, so no runtime is replaced after it.
+static PREPARE: Kind = Kind { name: "prepare", fields: &[], reads: true };
+
+/// What a preparation answered: `Ok` with its outcome (the settings and the
+/// profile), or `Err` with the reason no runtime can start yet.
+type PrepareReply = tokio::sync::oneshot::Sender<Result<Value, String>>;
+
 fn invalid(message: impl Into<String>) -> ApiError {
     ApiError::new(axum::http::StatusCode::BAD_REQUEST, "config-invalid", message, false)
 }
@@ -120,6 +129,8 @@ enum Payload {
     /// Forwarded to the control program: `action` plus the kind's own fields only.
     Adapter(Value),
     Environment(Vec<crate::environment::Entry>),
+    /// `prepare.mjs` with this request; the answer goes to the one waiting.
+    Prepare(Value, Arc<Mutex<Option<PrepareReply>>>),
 }
 
 /// Check a request body against its kind. Unknown kinds, unknown fields, wrong
@@ -306,6 +317,8 @@ pub struct ControlManager {
     parts: OnceLock<Box<dyn Fn() -> Map<String, Value> + Send + Sync>>,
     /// The runtime installation, shown as `AppView.installation` (ADR 0029).
     installation: OnceLock<Arc<crate::installation::Installation>>,
+    /// The program `prepare` runs: `adapter::PREPARE_SCRIPT`, except in tests.
+    prepare_script: String,
 }
 
 impl ControlManager {
@@ -333,6 +346,7 @@ impl ControlManager {
             providers: OnceLock::new(),
             parts: OnceLock::new(),
             installation: OnceLock::new(),
+            prepare_script: adapter::PREPARE_SCRIPT.to_string(),
         })
     }
 
@@ -340,6 +354,13 @@ impl ControlManager {
     #[cfg(test)]
     pub(crate) fn with_script(mut self, script: &str) -> Self {
         self.context.script = script.to_string();
+        self
+    }
+
+    /// Tests: run this script in place of the preparation program.
+    #[cfg(test)]
+    pub(crate) fn with_prepare_script(mut self, script: &str) -> Self {
+        self.prepare_script = script.to_string();
         self
     }
 
@@ -404,10 +425,15 @@ impl ControlManager {
     /// Settings are read here, from the file Settings writes, for every request:
     /// a key saved a moment ago must reach the next refresh without a restart.
     pub fn launch_spec(&self) -> Result<adapter::LaunchSpec, String> {
+        self.launch_spec_for(&self.context.script)
+    }
+
+    fn launch_spec_for(&self, script: &str) -> Result<adapter::LaunchSpec, String> {
         let environment = crate::environment::enabled(&self.context.home).map_err(|message| {
             format!("Saved environment variables could not be read: {message}. Open Settings > Environment and save them again.")
         })?;
-        adapter::spec(&self.context, &environment)
+        let context = adapter::ControlContext { script: script.to_string(), ..self.context.clone() };
+        adapter::spec(&context, &environment)
             .map_err(|message| format!("Configuration is unavailable: {message}"))
     }
 
@@ -488,7 +514,7 @@ impl ControlManager {
             }
             let provider = match &payload {
                 Payload::Adapter(fields) => fields.get("provider").and_then(Value::as_str).map(str::to_string),
-                Payload::Environment(_) => None,
+                Payload::Environment(_) | Payload::Prepare(..) => None,
             };
             queue.queued.push_back(Operation { id: id.clone(), kind, payload, provider, queued_at: now() });
             // How many operations run before this one.
@@ -503,6 +529,34 @@ impl ControlManager {
             tokio::spawn(async move { manager.drain().await });
         }
         Ok(json!({ "operationId": id, "position": position }))
+    }
+
+    /// Prepare the Jouzu home before runtimes start in it, in turn with every
+    /// other configuration operation, so nothing writes the runtime's files
+    /// beside it. `shell` is the Git Bash runtimes are given. Resolves to the
+    /// outcome, or to the reason the home could not be prepared.
+    pub fn prepare(self: &Arc<Self>, shell: Option<std::path::PathBuf>) -> impl std::future::Future<Output = Result<Value, String>> + Send + 'static {
+        let (reply, answer) = tokio::sync::oneshot::channel();
+        let request = json!({ "shell": shell.map(|path| path.to_string_lossy().into_owned()) });
+        let payload = Payload::Prepare(request, Arc::new(Mutex::new(Some(reply))));
+        let id = format!("op-{:016x}", rand::random::<u64>());
+        let start = {
+            let mut queue = self.lock();
+            queue.queued.push_back(Operation { id, kind: &PREPARE, payload, provider: None, queued_at: now() });
+            let start = !queue.draining;
+            queue.draining = true;
+            self.publish(&mut queue);
+            start
+        };
+        if start {
+            let manager = self.clone();
+            tokio::spawn(async move { manager.drain().await });
+        }
+        async move {
+            answer
+                .await
+                .unwrap_or_else(|_| Err("The preparation of Jouzu's settings stopped unexpectedly.".into()))
+        }
     }
 
     /// Read the settings once when the host starts.
@@ -602,6 +656,27 @@ impl ControlManager {
     /// Run one operation.
     async fn execute(self: &Arc<Self>, operation: &Operation, cancel: Arc<Notify>) -> Done {
         match &operation.payload {
+            Payload::Prepare(request, reply) => {
+                let script = self.prepare_script.clone();
+                let result = self.run_script(&operation.id, request, cancel, &script).await;
+                let answer = match &result {
+                    Ok(answer) => Ok(answer.clone()),
+                    Err(outcome) => Err(outcome.text.clone().unwrap_or_else(|| "Jouzu's settings were not prepared.".into())),
+                };
+                if let Some(reply) = reply.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).take() {
+                    let _ = reply.send(answer);
+                }
+                match result {
+                    Ok(answer) => {
+                        // A settings file that could not be written does not stop
+                        // runtimes; the result says why, where the settings are shown.
+                        let reason = answer.pointer("/settings/reason").and_then(Value::as_str).map(str::to_string);
+                        let outcome = Outcome { ok: true, code: reason.as_ref().map(|_| "prepare-settings-unwritten"), text: reason };
+                        Done { changed: false, settings: None, params: answer, outcome, read_failure: None }
+                    }
+                    Err(outcome) => Done::failed(outcome),
+                }
+            }
             Payload::Environment(entries) => {
                 if let Err(message) = crate::environment::save(&self.context.home, entries) {
                     return Done::failed(Outcome { ok: false, code: Some("config-failed"), text: Some(message) });
@@ -633,8 +708,13 @@ impl ControlManager {
     }
 
     async fn run(self: &Arc<Self>, operation_id: &str, payload: &Value, cancel: Arc<Notify>) -> Result<Value, Outcome> {
+        let script = self.context.script.clone();
+        self.run_script(operation_id, payload, cancel, &script).await
+    }
+
+    async fn run_script(self: &Arc<Self>, operation_id: &str, payload: &Value, cancel: Arc<Notify>, script: &str) -> Result<Value, Outcome> {
         let unavailable = |text: String| Outcome { ok: false, code: Some("config-unavailable"), text: Some(text) };
-        let spec = self.launch_spec().map_err(unavailable)?;
+        let spec = self.launch_spec_for(script).map_err(unavailable)?;
         let mut command = tokio::process::Command::new(&spec.program);
         command
             .args(&spec.args)

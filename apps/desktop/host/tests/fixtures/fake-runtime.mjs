@@ -1,7 +1,7 @@
 // Fake pi RPC runtime for host tests. It speaks the real wire shapes:
 // {id,type:"response",...}, extension_ui_request, and agent/message events.
 import { spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import readline from "node:readline";
@@ -89,6 +89,24 @@ function deliverSteer() {
 
 if (startDelay > 0) {
   await new Promise(resolve => setTimeout(resolve, startDelay));
+}
+
+// Like the runtime applying its profile at start (#94 #146 #269): when the
+// profile is not applied yet (no FAKE_RUNTIME_PROFILE_APPLIED file), under a
+// lock file it does not wait for, held for FAKE_RUNTIME_PROFILE_MS. A start that
+// finds the lock exits as the runtime does, so a runtime stopped while it holds
+// the lock leaves every later start failing. An applied profile takes no lock.
+const profileLock = process.env.FAKE_RUNTIME_PROFILE_LOCK;
+const profileApplied = process.env.FAKE_RUNTIME_PROFILE_APPLIED;
+if (profileLock && !(profileApplied && existsSync(profileApplied))) {
+  if (existsSync(profileLock)) {
+    process.stderr.write("Jouzu profile state is unreadable: another profile operation is in progress\n");
+    process.exit(1);
+  }
+  writeFileSync(profileLock, `${process.pid}\n`, { flag: "wx" });
+  await new Promise(resolve => setTimeout(resolve, Number(process.env.FAKE_RUNTIME_PROFILE_MS ?? 400)));
+  if (profileApplied) writeFileSync(profileApplied, "applied\n");
+  rmSync(profileLock, { force: true });
 }
 
 if (garbage) {

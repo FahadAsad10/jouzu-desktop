@@ -189,6 +189,27 @@ async fn main() -> ExitCode {
             });
         }
     }
+    // The host writes what a runtime would otherwise write when it starts (its
+    // settings' shell and npm values, its profile), once, in turn with the other
+    // configuration operations, before any runtime starts (#268 #269 #146 #94).
+    {
+        let control = control.clone();
+        let weak = std::sync::Arc::downgrade(&sessions);
+        let log_home = home.clone();
+        sessions.prepare_with(std::sync::Arc::new(move || {
+            let shell = weak.upgrade().and_then(|sessions| sessions.runtime_bash());
+            let answer = control.prepare(shell);
+            let log_home = log_home.clone();
+            Box::pin(async move {
+                let answer = answer.await;
+                match &answer {
+                    Ok(outcome) => log(&log_home, "info", "runtime.prepared", outcome.clone()),
+                    Err(reason) => log(&log_home, "warn", "runtime.prepare_failed", json!({ "reason": reason })),
+                }
+                answer.map(|_| ())
+            })
+        }));
+    }
     // Start a runtime now, while the window shows loading, not when the user
     // sends the first message. Without a `ready` installation it starts when
     // the installation becomes `ready`.
