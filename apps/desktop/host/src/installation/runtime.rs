@@ -5,6 +5,8 @@ use std::time::Duration;
 
 use sha2::{Digest, Sha256};
 
+use super::Failure;
+
 /// The runtime is the official npm package, installed from the official registry.
 const NODE_VERSION: &str = "24.22.2";
 const JOUZU_VERSION: &str = "0.2.5";
@@ -244,10 +246,10 @@ fn npm_cli(node: &Path) -> PathBuf {
     }
 }
 
-fn npm_install(node: &Path, app: &Path, progress: Progress) -> Result<(), String> {
+fn npm_install(node: &Path, app: &Path, progress: Progress) -> Result<(), Failure> {
     let npm = npm_cli(node);
     if !npm.is_file() {
-        return Err("The Node package does not carry npm.".into());
+        return Err("The Node package does not carry npm.".to_string().into());
     }
     std::fs::create_dir_all(app).map_err(|error| error.to_string())?;
     if !app.join("package.json").is_file() {
@@ -271,7 +273,8 @@ fn npm_install(node: &Path, app: &Path, progress: Progress) -> Result<(), String
         .output()
         .map_err(|_| "Could not start the package installation.".to_string())?;
     if !output.status.success() {
-        return Err(npm_failure(&String::from_utf8_lossy(&output.stderr), cfg!(windows)));
+        let managed = app.parent().unwrap_or(app);
+        return Err(npm_failure(&String::from_utf8_lossy(&output.stderr), cfg!(windows), managed));
     }
     // The package ships its patched dependencies nested; the desktop's control
     // service loads them from the app's node_modules, as the prepared prefix does.
@@ -279,13 +282,10 @@ fn npm_install(node: &Path, app: &Path, progress: Progress) -> Result<(), String
     Ok(())
 }
 
-/// Windows runs no program in a current folder whose path is longer than this
-/// (`MAX_PATH`, 260, less the closing backslash and the terminating null).
-const WINDOWS_MAX_FOLDER: usize = 258;
-
-/// What npm said when an installation failed, in words: its error code, the
-/// operation and the file it was working on, never the path of its own log.
-fn npm_failure(stderr: &str, windows: bool) -> String {
+/// What npm said when an installation failed: its error code, the operation
+/// and the file it was working on, never the path of its own log. A setup step
+/// Windows could not start in a folder that deep is the path-length failure.
+fn npm_failure(stderr: &str, windows: bool, managed: &Path) -> Failure {
     let field = |name: &str| {
         stderr.lines().find_map(|line| {
             let rest = line.trim().strip_prefix("npm error ")?.strip_prefix(name)?;
@@ -294,26 +294,29 @@ fn npm_failure(stderr: &str, windows: bool) -> String {
     };
     let (code, syscall, path) = (field("code"), field("syscall"), field("path"));
     if let (true, Some(syscall), Some(path)) = (windows, syscall.as_deref(), path.as_deref()) {
-        let length = path.chars().count();
-        if syscall.starts_with("spawn") && length > WINDOWS_MAX_FOLDER {
-            return format!(
-                "The runtime packages could not be installed: a package's setup step runs in a folder whose path is {length} characters long, and Windows runs nothing in a folder whose path is longer than {WINDOWS_MAX_FOLDER}. Use an installation folder with a shorter path. Folder: {path}"
-            );
+        if let Some(failure) = super::room::spawn_too_long(managed, syscall, path) {
+            return failure;
         }
     }
-    let said = [code, syscall, path].into_iter().flatten().collect::<Vec<_>>();
-    if !said.is_empty() {
-        return format!("The runtime packages could not be installed (npm: {}).", said.join(", "));
-    }
-    let last = stderr
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.contains("A complete log of this run can be found in"))
-        .last()
-        .map(|line| line.strip_prefix("npm error ").unwrap_or(line).trim());
-    match last {
-        Some(line) if !line.is_empty() => format!("The runtime packages could not be installed: {line}"),
-        _ => "The runtime packages could not be installed.".to_string(),
+    let said = [code.clone(), syscall.clone(), path.clone()].into_iter().flatten().collect::<Vec<_>>();
+    let message = if !said.is_empty() {
+        format!("The runtime packages could not be installed (npm: {}).", said.join(", "))
+    } else {
+        let last = stderr
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.contains("A complete log of this run can be found in"))
+            .last()
+            .map(|line| line.strip_prefix("npm error ").unwrap_or(line).trim());
+        match last {
+            Some(line) if !line.is_empty() => format!("The runtime packages could not be installed: {line}"),
+            _ => "The runtime packages could not be installed.".to_string(),
+        }
+    };
+    Failure {
+        code: super::NPM_FAILED,
+        params: serde_json::json!({ "npmCode": code, "syscall": syscall, "path": path }),
+        message,
     }
 }
 
@@ -422,10 +425,10 @@ fn check_control(managed: &Path, home: &Path, node: &Path) -> Result<(), String>
 }
 
 /// Install Node and the official npm package, refusing to touch a working install.
-fn install_runtime(managed: &Path, home: &Path, progress: Progress) -> Result<String, String> {
+fn install_runtime(managed: &Path, home: &Path, progress: Progress) -> Result<String, Failure> {
     let app = managed.join("app");
     if app.join("bootstrap.mjs").is_file() {
-        return Err("A runtime is already installed. Update it instead.".into());
+        return Err(Failure::from("A runtime is already installed. Update it instead.".to_string()));
     }
     // A previous failed attempt may have left the app directory without an entry script.
     if app.exists() {
@@ -438,7 +441,7 @@ fn install_runtime(managed: &Path, home: &Path, progress: Progress) -> Result<St
     let version = installed_version(&app)?;
     if let Err(error) = check_health(managed, home, &node).and_then(|_| check_control(managed, home, &node)) {
         let _ = std::fs::remove_dir_all(&app);
-        return Err(error);
+        return Err(error.into());
     }
     Ok(version)
 }
@@ -474,7 +477,8 @@ pub fn expected_version() -> &'static str {
 /// Install Node, the official npm package and the tools the workspace needs.
 /// `managed` holds the installation (Node, app, tools); `home` is Jouzu's data
 /// home, where the desktop's extensions go.
-pub fn install(managed: &Path, home: &Path, progress: Progress) -> Result<String, String> {
+pub fn install(managed: &Path, home: &Path, progress: Progress) -> Result<String, Failure> {
+    super::room::check(managed)?;
     // The app may already be installed while its Node is old; replace Node first.
     let node = ensure_node(managed, progress)?;
     let app = managed.join("app");
@@ -491,7 +495,7 @@ pub fn install(managed: &Path, home: &Path, progress: Progress) -> Result<String
             check_health(managed, home, &node).and_then(|_| check_control(managed, home, &node))?;
             let updated = installed_version(&app)?;
             if updated != JOUZU_VERSION {
-                return Err(format!("The runtime update left version {updated}; expected {JOUZU_VERSION}."));
+                return Err(format!("The runtime update left version {updated}; expected {JOUZU_VERSION}.").into());
             }
             updated
         }
@@ -590,23 +594,29 @@ npm error A complete log of this run can be found in: C:\\Users\\someone\\AppDat
 ";
 
     #[test]
-    fn a_setup_step_in_a_folder_too_deep_for_windows_says_so() {
-        let message = npm_failure(NPM_SPAWN_FAILURE, true);
-        assert!(message.contains("folder whose path is 261 characters long"), "{message}");
-        assert!(message.contains("longer than 258"), "{message}");
-        assert!(message.contains("shorter path"), "{message}");
-        assert!(!message.contains("A complete log"), "{message}");
+    fn a_setup_step_in_a_folder_too_deep_for_windows_is_the_path_length_failure() {
+        let managed = Path::new(r"C:\Users\someone\Documents\Projects\Jouzu Desktop data\a-data-folder-chosen-in-a-deeply-nested-place-a-data-folder-chosen-in-a-deeply-nested-place-a-dat");
+        let failure = npm_failure(NPM_SPAWN_FAILURE, true, managed);
+        assert_eq!(failure.code, super::super::PATH_TOO_LONG);
+        assert_eq!(failure.params["part"], "packages");
+        assert_eq!(failure.params["needed"], 261);
+        assert_eq!(failure.params["limit"], 258);
+        assert!(failure.message.contains("shorter path"), "{}", failure.message);
+        assert!(!failure.message.contains("A complete log"), "{}", failure.message);
     }
 
     #[test]
     fn an_npm_failure_names_its_code_operation_and_file_never_its_log() {
-        let message = npm_failure(NPM_SPAWN_FAILURE, false);
-        assert!(message.starts_with("The runtime packages could not be installed (npm: ENOENT, spawn "), "{message}");
-        assert!(!message.contains("A complete log"), "{message}");
+        let managed = Path::new("/managed");
+        let failure = npm_failure(NPM_SPAWN_FAILURE, false, managed);
+        assert_eq!(failure.code, super::super::NPM_FAILED);
+        assert_eq!(failure.params["npmCode"], "ENOENT");
+        assert!(failure.message.starts_with("The runtime packages could not be installed (npm: ENOENT, spawn "), "{}", failure.message);
+        assert!(!failure.message.contains("A complete log"), "{}", failure.message);
         let short = "npm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/jouzu\nnpm error A complete log of this run can be found in: x.log\n";
-        assert_eq!(npm_failure(short, true), "The runtime packages could not be installed (npm: E404).");
+        assert_eq!(npm_failure(short, true, managed).message, "The runtime packages could not be installed (npm: E404).");
         assert_eq!(
-            npm_failure("npm error network request failed\nnpm error A complete log of this run can be found in: x.log\n", true),
+            npm_failure("npm error network request failed\nnpm error A complete log of this run can be found in: x.log\n", true, managed).message,
             "The runtime packages could not be installed: network request failed"
         );
     }
@@ -617,7 +627,7 @@ npm error A complete log of this run can be found in: C:\\Users\\someone\\AppDat
         std::fs::create_dir_all(managed.path().join("app")).unwrap();
         std::fs::write(managed.path().join("app/bootstrap.mjs"), b"existing").unwrap();
         let error = install_runtime(managed.path(), &managed.path().join("data"), &|_| {}).unwrap_err();
-        assert!(error.contains("already installed"), "{error}");
+        assert!(error.message.contains("already installed"), "{}", error.message);
         assert_eq!(std::fs::read(managed.path().join("app/bootstrap.mjs")).unwrap(), b"existing");
     }
 
