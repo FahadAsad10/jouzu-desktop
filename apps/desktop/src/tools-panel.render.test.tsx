@@ -42,7 +42,7 @@ describe("the image generation card", () => {
     const markup = render(tools([chatgpt], "ready", { ...settings.image, provider: "shisa", model: "gemini-3.1-flash-image" }));
     expect(markup).toContain("Choose a provider");
     expect(markup).not.toMatch(/<option value="openai-codex" selected="">/u);
-    expect(markup).not.toContain('aria-label="Image model"');
+    expect(markup).not.toContain('aria-label="Model"');
   });
 
   it("names a provider as Model providers does (#286)", () => {
@@ -94,33 +94,33 @@ describe("the image generation card", () => {
     const markup = render(tools([shisa, chatgpt]));
     expect(markup).toContain('data-image-state="usable"');
     expect(markup).toContain('aria-checked="true"');
-    expect(markup).toContain('aria-label="Image provider"');
+    expect(markup).toContain('aria-label="Provider"');
     expect(markup).toContain("Choose a provider");
-    for (const label of ["Image model", "Image size", "Images per call"]) expect(markup).not.toContain(`aria-label="${label}"`);
+    for (const label of ["Model", "Size", "Per call"]) expect(markup).not.toContain(`aria-label="${label}"`);
   });
 
   it("once a provider is chosen: its model, size and images per call follow", () => {
     const markup = render(tools([shisa, chatgpt], "ready", { ...settings.image, provider: "shisa" }));
-    for (const label of ["Image provider", "Image model", "Image size", "Images per call"]) expect(markup).toContain(`aria-label="${label}"`);
+    for (const label of ["Provider", "Model", "Size", "Per call"]) expect(markup).toContain(`aria-label="${label}"`);
     expect(markup).toContain("gemini-3.1-flash-image");
     expect(markup).not.toContain("Choose a provider");
   });
 
   it("puts the chosen provider's model, size and images per call one level under the provider", () => {
     const markup = render(tools([shisa, chatgpt], "ready", { ...settings.image, provider: "shisa" }));
-    const provider = markup.indexOf('aria-label="Image provider"');
+    const provider = markup.indexOf('aria-label="Provider"');
     const section = markup.indexOf('data-image-provider-settings="shisa"');
     expect(provider).toBeGreaterThan(-1);
     expect(section).toBeGreaterThan(provider);
     const nested = markup.slice(section);
-    for (const label of ["Image model", "Image size", "Images per call"]) expect(nested).toContain(`aria-label="${label}"`);
-    expect(nested).not.toContain('aria-label="Image provider"');
+    for (const label of ["Model", "Size", "Per call"]) expect(nested).toContain(`aria-label="${label}"`);
+    expect(nested).not.toContain('aria-label="Provider"');
   });
 
   it("shows no size for a model without a size choice", () => {
     const markup = render(tools([{ ...chatgpt, models: [{ id: "flux", sizes: [] }] }], "ready", { ...settings.image, provider: "openai-codex" }));
-    expect(markup).toContain('aria-label="Image model"');
-    expect(markup).not.toContain('aria-label="Image size"');
+    expect(markup).toContain('aria-label="Model"');
+    expect(markup).not.toContain('aria-label="Size"');
   });
 
   it("keeps a chosen provider that cannot make images in place, with its reason, beside usable ones", () => {

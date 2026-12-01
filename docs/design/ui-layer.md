@@ -124,7 +124,9 @@ when a provider can.
 The provider is the first level. Nothing is chosen for the user: with no
 provider chosen the card shows only the provider list ("Choose a provider"), and
 the model, size and images per call appear once one is chosen, one level under
-the provider: an indented section headed with that provider's name. The tool does
+the provider, as Model providers shows a chosen provider's details: below a
+rule, with no second heading. The card is titled "Image generation", so its
+fields are named Provider, Model, Size and Per call. The tool does
 the same (`effectiveChoice`): with no provider chosen, or the chosen one no
 longer added, it is not offered in a turn. Before the report is loaded the card
 shows the saved switch, which cannot be used yet.

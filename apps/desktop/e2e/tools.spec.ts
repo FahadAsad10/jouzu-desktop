@@ -46,13 +46,13 @@ async function openTools(page: Page, providers: (generation: number) => Provider
 
 test("with a usable provider, the card edits the image settings field by field", async ({ page }) => {
   const { dialog, saves, errors } = await openTools(page, () => [shisa], { provider: "shisa", model: "gemini-3-pro-image" });
-  await expect(dialog.getByLabel("Image provider", { exact: true })).toHaveValue("shisa");
-  await expect(dialog.getByLabel("Image model", { exact: true })).toHaveValue("gemini-3-pro-image");
+  await expect(dialog.getByLabel("Provider", { exact: true })).toHaveValue("shisa");
+  await expect(dialog.getByLabel("Model", { exact: true })).toHaveValue("gemini-3-pro-image");
   await expect(dialog.getByText("Reviewed calls: generate_image")).toBeVisible();
-  await dialog.getByLabel("Image size", { exact: true }).selectOption("2K");
+  await dialog.getByLabel("Size", { exact: true }).selectOption("2K");
   // Only the size is sent: provider and model stay as saved.
   await expect.poll(() => saves.at(-1) ?? null).toEqual({ size: "2K" });
-  await dialog.getByLabel("Image model", { exact: true }).selectOption("gemini-3.1-flash-image");
+  await dialog.getByLabel("Model", { exact: true }).selectOption("gemini-3.1-flash-image");
   await expect.poll(() => saves.at(-1) ?? null).toEqual({ provider: "shisa", model: "gemini-3.1-flash-image" });
   expect(errors).toEqual([]);
 });
@@ -62,7 +62,7 @@ test("turning image generation off sends only the switch", async ({ page }) => {
   const { dialog, saves, errors } = await openTools(page, () => [shisa]);
   await dialog.getByRole("switch", { name: "Enable image generation" }).click();
   await expect.poll(() => saves.at(-1) ?? null).toEqual({ enabled: false });
-  await expect(dialog.getByLabel("Image provider", { exact: true })).toHaveCount(0);
+  await expect(dialog.getByLabel("Provider", { exact: true })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -89,11 +89,11 @@ test("a free account says its plan has no images, and Check again asks once more
 
 test("a runtime provider's model takes no size", async ({ page }) => {
   const { dialog, saves, errors } = await openTools(page, () => [shisa, openRouter], { provider: "shisa" });
-  const provider = dialog.getByLabel("Image provider", { exact: true });
+  const provider = dialog.getByLabel("Provider", { exact: true });
   await expect(provider.locator("option")).toHaveText(["Shisa.AI", "OpenRouter"]);
   await provider.selectOption("openrouter");
   await expect.poll(() => saves.at(-1) ?? null).toEqual({ provider: "openrouter", model: "black-forest-labs/flux.2-pro" });
-  await expect(dialog.getByLabel("Image size", { exact: true })).toHaveCount(0);
+  await expect(dialog.getByLabel("Size", { exact: true })).toHaveCount(0);
   expect(errors).toEqual([]);
 });
 
@@ -108,7 +108,7 @@ test("a sign-in updates the Tools card without a restart or a read of its own", 
   page.on("request", request => { const path = new URL(request.url()).pathname; if (path === "/v1/tools" || path === "/v1/models") reads.push(path); });
   await page.evaluate(() => fetch("/v1/config/shisa-login", { method: "POST", body: "{}" }));
   // Shisa.AI is offered now; nothing is chosen for the user.
-  await expect(dialog.getByLabel("Image provider", { exact: true }).locator("option")).toHaveText(["Choose a provider", "Shisa.AI"]);
+  await expect(dialog.getByLabel("Provider", { exact: true }).locator("option")).toHaveText(["Choose a provider", "Shisa.AI"]);
   await expect(dialog.getByRole("switch", { name: "Enable image generation" })).toBeEnabled();
   // The page read nothing again: the change arrived with app.updated.
   expect(reads).toEqual([]);
@@ -119,14 +119,14 @@ test("a sign-in updates the Tools card without a restart or a read of its own", 
 // provider's models, sizes and images per call follow once one is chosen.
 test("nothing is chosen for the user: models and sizes follow the provider chosen", async ({ page }) => {
   const { dialog, saves, errors } = await openTools(page, () => [shisa, openRouter]);
-  const provider = dialog.getByLabel("Image provider", { exact: true });
+  const provider = dialog.getByLabel("Provider", { exact: true });
   await expect(provider).toHaveValue("");
   await expect(provider.locator("option:checked")).toHaveText("Choose a provider");
-  for (const label of ["Image model", "Image size", "Images per call"]) await expect(dialog.getByLabel(label, { exact: true })).toHaveCount(0);
+  for (const label of ["Model", "Size", "Per call"]) await expect(dialog.getByLabel(label, { exact: true })).toHaveCount(0);
   await provider.selectOption("shisa");
   await expect.poll(() => saves.at(-1) ?? null).toEqual({ provider: "shisa", model: "gemini-3-pro-image" });
-  await expect(dialog.getByLabel("Image model", { exact: true })).toHaveValue("gemini-3-pro-image");
-  await expect(dialog.getByLabel("Image size", { exact: true })).toHaveValue("1K");
+  await expect(dialog.getByLabel("Model", { exact: true })).toHaveValue("gemini-3-pro-image");
+  await expect(dialog.getByLabel("Size", { exact: true })).toHaveValue("1K");
   expect(errors).toEqual([]);
 });
 
@@ -138,7 +138,7 @@ test("Model providers and the Tools card give a provider one name, and a sign-in
     credentials: [{ providerId: "openai-codex", type: "oauth" }],
   };
   const { dialog, errors } = await openTools(page, () => [codex], { provider: "openai-codex" }, { control });
-  await expect(dialog.getByLabel("Image provider", { exact: true }).locator("option:checked")).toHaveText("OpenAI Codex (legacy)");
+  await expect(dialog.getByLabel("Provider", { exact: true }).locator("option:checked")).toHaveText("OpenAI Codex (legacy)");
   await dialog.getByRole("tab", { name: "Model providers" }).click();
   const row = dialog.getByRole("button", { name: /OpenAI Codex \(legacy\)/ });
   await expect(row).toContainText("Signed in");
