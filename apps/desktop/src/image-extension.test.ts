@@ -6,8 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import extension, { REFRESH, TOOL, refresh, resolve, settings } from "../../../packaging/desktop/extensions/jouzu-image/index.js";
-import { readReport } from "../../../packaging/desktop/extensions/jouzu-image/report.mjs";
+import extension, { GENERATION_ENV, STATUS_KEY, TOOL, ensureReport, resolve, settings } from "../../../packaging/desktop/extensions/jouzu-image/index.js";
+import { effectiveChoice } from "../../../packaging/desktop/extensions/jouzu-image/choice.mjs";
+import { isNewer, readReport } from "../../../packaging/desktop/extensions/jouzu-image/report.mjs";
 import codex from "../../../packaging/desktop/extensions/jouzu-image/providers/codex.mjs";
 
 function png(width, height, payload = "x") {
@@ -25,18 +26,42 @@ const codexToken = ["h", Buffer.from(JSON.stringify({ "https://api.openai.com/au
 
 const flux = { type: "image", id: "flux-test", provider: "openrouter" };
 
-/** The runtime's registry, reduced to the public calls the extension makes. */
-function registry({ shisa = false, codex: chatgpt = false, openrouter = false, generateImages } = {}) {
-  const auth = { shisa: shisa && "shisa-token", "openai-codex": chatgpt && codexToken, openrouter: openrouter && "or-key" };
+/**
+ * The runtime's registry, reduced to the calls the extension makes, shaped as
+ * jouzu 0.2.5 answers them. `shisaKey` is a key saved for jouzu's sign-in-only
+ * `shisa`: configured, but never handed out (#289).
+ */
+function registry({ shisa = false, shisaKey = false, codex: chatgpt = false, openrouter = false, openai = false, generateImages } = {}) {
+  const providers = {
+    shisa: { id: "shisa", name: "Shisa", auth: { oauth: { name: "Shisa" } } },
+    "openai-codex": { id: "openai-codex", name: "OpenAI Codex (legacy)", auth: { oauth: { name: "OpenAI (ChatGPT Plus/Pro)" } } },
+    openai: { id: "openai", name: "OpenAI", auth: { oauth: { name: "OpenAI (ChatGPT subscription)" }, apiKey: {} } },
+    openrouter: { id: "openrouter", name: "OpenRouter", auth: { oauth: { name: "OpenRouter OAuth" }, apiKey: {} } },
+  };
+  const chat = [{ provider: "openai-codex", id: "gpt-5" }, { provider: "openai", id: "gpt-5" }, { provider: "openrouter", id: "chat" }];
+  const stored = {
+    shisa: shisa ? { type: "oauth", key: "shisa-token" } : shisaKey ? { type: "api_key" } : null,
+    "openai-codex": chatgpt ? { type: "oauth", key: codexToken } : null,
+    openrouter: openrouter ? { type: "api_key", key: "or-key" } : null,
+    openai: openai ? { type: "oauth", key: "chatgpt-token" } : null,
+  };
   return {
-    getProviderAuth: async id => (auth[id] ? { auth: { apiKey: auth[id], headers: {} }, source: "stored" } : undefined),
-    getProviderAuthStatus: id => ({ configured: Boolean(auth[id]) }),
+    getAll: () => chat,
+    getRegisteredProviderIds: () => ["shisa"],
+    getProvider: id => providers[id],
+    getProviderAuthStatus: id => (stored[id] ? { configured: true, source: "stored" } : { configured: false }),
+    getProviderAuth: async id => (stored[id]?.key ? { auth: { apiKey: stored[id].key, headers: {} }, source: "stored" } : null),
+    isUsingOAuth: model => stored[model.provider]?.type === "oauth",
     // The registry lists image models for providers nobody added.
     getModelsOfType: (_type, provider) => [flux].filter(model => !provider || model.provider === provider),
-    getProviderDisplayName: id => (id === "openrouter" ? "OpenRouter" : id),
     generateImages: generateImages ?? vi.fn(async () => ({ stopReason: "stop", output: [{ type: "image", data: b64, mimeType: "image/png" }] })),
   };
 }
+
+const BOOT = "00000000000000ab";
+let generation = 0;
+/** A new configuration generation's report, as its first runtime computes it. */
+const refresh = reg => ensureReport(reg, `${BOOT}-${++generation}`);
 
 const json = (status, body) => ({ ok: status >= 200 && status < 300, status, headers: new Headers(), json: async () => body, text: async () => JSON.stringify(body) });
 
@@ -95,7 +120,18 @@ afterEach(() => {
 });
 
 describe("the report", () => {
-  it("lists only added providers: Shisa only, ChatGPT only, neither, both", async () => {
+  it("gives every provider the runtime has, with the runtime's names, sign-in support and credential", async () => {
+    agent();
+    const report = await refresh(registry({ codex: true, openrouter: true }));
+    const byId = Object.fromEntries(report.providers.map(entry => [entry.id, entry]));
+    expect(Object.keys(byId).sort()).toEqual(["openai", "openai-codex", "openrouter", "shisa"]);
+    expect(byId["openai-codex"]).toMatchObject({ name: "OpenAI Codex (legacy)", oauth: true, apiKey: false, configured: true, source: "stored", credential: "oauth" });
+    expect(byId.openrouter).toMatchObject({ name: "OpenRouter", configured: true, credential: "api_key" });
+    expect(byId.openai).toMatchObject({ name: "OpenAI", oauth: true, oauthName: "OpenAI (ChatGPT subscription)", apiKey: true, configured: false, credential: null });
+    expect(byId.shisa).toMatchObject({ name: "Shisa", configured: false, credential: null });
+  });
+
+  it("offers images only from added providers: Shisa only, Codex only, neither, both", async () => {
     const cases = [
       [{ shisa: true }, ["shisa"]],
       [{ codex: true }, ["openai-codex"]],
@@ -104,56 +140,120 @@ describe("the report", () => {
     ];
     for (const [added, ids] of cases) {
       agent();
-      const report = await refresh(registry(added), { generation: "g-1" });
-      expect(report.providers.map(provider => provider.id)).toEqual(ids);
-      expect(report.usable).toBe(ids.length > 0);
-      expect(report.generation).toBe("g-1");
-      expect(report.defaults.provider).toBe(ids[0] ?? "");
+      const report = await refresh(registry(added));
+      expect(report.image.providers.map(provider => provider.id)).toEqual(ids);
+      expect(report.image.usable).toBe(ids.length > 0);
+      expect(report.image.defaults.provider).toBe(ids[0] ?? "");
       rmSync(join(dir, ".."), { recursive: true, force: true });
     }
   });
 
-  it("leaves out a runtime provider the registry lists but nobody added", async () => {
+  it("names image providers as the runtime does", async () => {
     agent();
-    expect((await refresh(registry())).providers).toEqual([]);
+    const report = await refresh(registry({ shisa: true, codex: true }));
+    expect(report.image.providers.map(provider => provider.label)).toEqual(["Shisa", "OpenAI Codex (legacy)"]);
+  });
+
+  it("does not offer images from the OpenAI sign-in: the runtime gives it no image capability", async () => {
+    agent();
+    const report = await refresh(registry({ openai: true }));
+    expect(report.providers.find(entry => entry.id === "openai")).toMatchObject({ configured: true, credential: "oauth" });
+    expect(report.image.providers).toEqual([]);
+  });
+
+  it("leaves out a runtime image provider the registry lists but nobody added", async () => {
+    agent();
+    expect((await refresh(registry())).image.providers).toEqual([]);
     const report = await refresh(registry({ openrouter: true }));
-    expect(report.providers).toEqual([{ id: "openrouter", label: "OpenRouter", usable: true, models: [{ id: "flux-test", sizes: [] }] }]);
+    expect(report.image.providers).toEqual([{ id: "openrouter", label: "OpenRouter", usable: true, models: [{ id: "flux-test", sizes: [] }] }]);
+  });
+
+  it("keeps an added provider whose saved key the runtime will not use, as refused (#289)", async () => {
+    agent();
+    const report = await refresh(registry({ shisaKey: true }));
+    expect(report.providers.find(entry => entry.id === "shisa")).toMatchObject({ configured: true, credential: "refused" });
+    expect(report.image.usable).toBe(false);
+    expect(report.image.providers).toEqual([expect.objectContaining({ id: "shisa", label: "Shisa", usable: false, code: "sign-in-refused" })]);
   });
 
   it("marks a Shisa plan without images as not allowed when the model list is empty", async () => {
     agent();
     vi.stubGlobal("fetch", shisaEndpoints({ models: [] }));
     const report = await refresh(registry({ shisa: true }));
-    expect(report.usable).toBe(false);
-    expect(report.providers[0]).toMatchObject({ id: "shisa", usable: false, code: "not-allowed" });
+    expect(report.image.usable).toBe(false);
+    expect(report.image.providers[0]).toMatchObject({ id: "shisa", usable: false, code: "not-allowed" });
   });
 
   it("marks an account out of credit at report time", async () => {
     agent();
     vi.stubGlobal("fetch", shisaEndpoints({ list: 402, error: { code: "insufficient_balance" } }));
-    expect((await refresh(registry({ shisa: true }))).providers[0]).toMatchObject({ usable: false, code: "no-credit" });
+    expect((await refresh(registry({ shisa: true }))).image.providers[0]).toMatchObject({ usable: false, code: "no-credit" });
   });
 
   it("keeps a provider that cannot be reached as added but unusable", async () => {
     agent();
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("offline"); }));
-    expect((await refresh(registry({ shisa: true }))).providers[0]).toMatchObject({ usable: false, code: "unreachable" });
+    expect((await refresh(registry({ shisa: true }))).image.providers[0]).toMatchObject({ usable: false, code: "unreachable" });
   });
 
   it("is written whole, through a rename, where the host reads it", async () => {
     agent();
-    await refresh(registry({ shisa: true }), { generation: "g-2" });
-    expect(readdirSync(join(dir, "jouzu-image"))).toEqual(["report.json"]);
-    expect(JSON.parse(readFileSync(join(dir, "jouzu-image", "report.json"), "utf8")).generation).toBe("g-2");
+    const report = await refresh(registry({ shisa: true }));
+    expect(readdirSync(join(dir, "jouzu-desktop"))).toEqual(["providers.json"]);
+    expect(JSON.parse(readFileSync(join(dir, "jouzu-desktop", "providers.json"), "utf8")).generation).toBe(report.generation);
   });
 
-  it("is refreshed by the command the host sends, which starts no turn", async () => {
+  it("is computed once per generation", async () => {
     agent();
-    const { commands } = load();
-    await commands.get(REFRESH).handler("g-7", { modelRegistry: registry({ codex: true }) });
-    const report = await readReport(dir);
-    expect(report.generation).toBe("g-7");
-    expect(report.providers[0]).toMatchObject({ id: "openai-codex", usable: true, models: [{ id: "gpt-image-2", sizes: ["1K"] }] });
+    const first = await ensureReport(registry({ shisa: true }), `${BOOT}-100`);
+    const calls = fetch.mock.calls.length;
+    const again = await ensureReport(registry({ codex: true }), `${BOOT}-100`);
+    expect(again).toEqual(first);
+    expect(fetch.mock.calls.length).toBe(calls);
+  });
+
+  it("is left alone by a runtime of an older generation", async () => {
+    agent();
+    const newer = await ensureReport(registry({ shisa: true }), `${BOOT}-200`);
+    expect(await ensureReport(registry({ codex: true }), `${BOOT}-199`)).toBeNull();
+    expect(await readReport(dir)).toEqual(newer);
+    // Another host start's report is never newer.
+    expect(isNewer(`ffffffffffffffff-999`, `${BOOT}-1`)).toBe(false);
+  });
+
+  it("is written in session_start for the host's generation and announced on the status channel", async () => {
+    agent();
+    const { run } = load();
+    const setStatus = vi.fn();
+    process.env[GENERATION_ENV] = `${BOOT}-300`;
+    try {
+      await run("session_start", {}, { modelRegistry: registry({ codex: true }), ui: { setStatus } });
+      const report = await readReport(dir);
+      expect(report.generation).toBe(`${BOOT}-300`);
+      expect(report.image.providers[0]).toMatchObject({ id: "openai-codex", usable: true, models: [{ id: "gpt-image-2", sizes: ["1K"] }] });
+      expect(setStatus).toHaveBeenCalledWith(STATUS_KEY, expect.stringMatching(new RegExp(`^${BOOT}-300 `)));
+      // The next runtime of the generation announces the same report without asking again.
+      setStatus.mockClear();
+      await run("session_start", {}, { modelRegistry: registry(), ui: { setStatus } });
+      expect(setStatus).toHaveBeenCalledWith(STATUS_KEY, expect.stringMatching(new RegExp(`^${BOOT}-300 `)));
+      expect((await readReport(dir)).image.providers[0].id).toBe("openai-codex");
+    } finally {
+      delete process.env[GENERATION_ENV];
+    }
+  });
+
+  it("is not written, and nothing is announced, outside a runtime the desktop started", async () => {
+    agent();
+    const { run } = load();
+    const setStatus = vi.fn();
+    await run("session_start", {}, { modelRegistry: registry({ codex: true }), ui: { setStatus } });
+    expect(await readReport(dir)).toBeNull();
+    expect(setStatus).not.toHaveBeenCalled();
+  });
+
+  it("registers no command: nothing reaches the runtime through the prompt (#288)", () => {
+    agent();
+    expect(load().commands.size).toBe(0);
   });
 });
 
@@ -264,22 +364,23 @@ describe("check, then ask, then run", () => {
     expect(sidecars).toHaveLength(1);
   });
 
-  it("writes a plan refusal back, so the tool goes away until the sign-in changes or Check again", async () => {
+  it("writes a plan refusal back for this generation, announces it, and the next generation asks again", async () => {
     const { tool, run, active } = await ready({ image: { provider: "shisa" }, reviewTools: [] });
     vi.stubGlobal("fetch", shisaEndpoints({ generate: 403, error: { code: "model_not_in_plan", message: "Model not in plan" } }));
     const input = { prompt: "x" };
+    const setStatus = vi.fn();
     await run("tool_call", { toolName: TOOL, input }, { ui: {} });
-    await expect(tool.execute("call-1", input, undefined, undefined, { modelRegistry: registry({ shisa: true }) })).rejects.toThrow("plan does not include");
+    await expect(tool.execute("call-1", input, undefined, undefined, { modelRegistry: registry({ shisa: true }), ui: { setStatus } })).rejects.toThrow("plan does not include");
     const report = await readReport(dir);
-    expect(report.providers[0]).toMatchObject({ usable: false, code: "not-allowed" });
-    expect(report.providers[0].refusedWith).toMatch(/^[0-9a-f]{16}$/);
+    expect(report.image.providers[0]).toMatchObject({ usable: false, code: "not-allowed" });
+    expect(setStatus).toHaveBeenCalledWith(STATUS_KEY, expect.stringMatching(new RegExp(`^${report.generation} `)));
     await run("before_agent_start", {});
     expect(active()).not.toContain(TOOL);
-    // A refresh for another reason keeps the refusal for the same credential.
+    // Another runtime of the same generation keeps the refusal.
     vi.stubGlobal("fetch", shisaEndpoints());
-    expect((await refresh(registry({ shisa: true }))).providers[0].usable).toBe(false);
-    // Check again asks the service again.
-    expect((await refresh(registry({ shisa: true }), { recheck: true })).providers[0].usable).toBe(true);
+    expect((await ensureReport(registry({ shisa: true }), report.generation)).image.providers[0].usable).toBe(false);
+    // Check again is a new generation: the service is asked again.
+    expect((await refresh(registry({ shisa: true }))).image.providers[0].usable).toBe(true);
   });
 
   it("does not write back a passing failure", async () => {
@@ -288,7 +389,7 @@ describe("check, then ask, then run", () => {
     const input = { prompt: "x" };
     await run("tool_call", { toolName: TOOL, input }, { ui: {} });
     await expect(tool.execute("call-1", input, undefined, undefined, { modelRegistry: registry({ shisa: true }) })).rejects.toThrow("busy");
-    expect((await readReport(dir)).providers[0].usable).toBe(true);
+    expect((await readReport(dir)).image.providers[0].usable).toBe(true);
   });
 });
 
@@ -339,5 +440,13 @@ describe("settings", () => {
     agent();
     const report = await refresh(registry({ codex: true }));
     expect(resolve(await settings(), report)).toMatchObject({ provider: "openai-codex", model: "gpt-image-2", size: "1K", count: 1 });
+  });
+
+  it("uses the provider in effect when the saved one was removed, as the Tools card shows it", async () => {
+    agent({ image: { provider: "shisa", model: "gemini-3.1-flash-image" } });
+    const report = await refresh(registry({ codex: true }));
+    const current = await settings();
+    expect(effectiveChoice(current.image, report.image)).toMatchObject({ provider: { id: "openai-codex" }, model: { id: "gpt-image-2" }, size: "1K", savedMissing: true });
+    expect(resolve(current, report)).toMatchObject({ provider: "openai-codex", model: "gpt-image-2", label: "OpenAI Codex (legacy)" });
   });
 });

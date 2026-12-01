@@ -1,29 +1,41 @@
-// Jouzu Desktop's image generation tool. Installed into the agent's extension
-// folder by the desktop; it is not part of the runtime and uses only pi's public
-// extension API.
+// Jouzu Desktop's provider report and image generation tool. Installed into
+// the agent's extension folder by the desktop; it is not part of the runtime and
+// uses only pi's public extension API.
 //
 // Owners:
-// - Credentials are the runtime's: each provider asks `getProviderAuth(id)`,
+// - Every provider fact (which providers exist, their names, sign-in and key
+//   support, whether one is added, the credential's type) is the runtime's,
+//   read through `ctx.modelRegistry` and written as the report (report.mjs).
+// - Credentials are the runtime's: each image adapter asks `getProviderAuth(id)`,
 //   the path chat uses. This tool never reads, refreshes or stores one.
-// - Which providers can make images is this extension's answer, written as the
-//   report (report.mjs) when the host sends `/jouzu-image-refresh`.
+// - Which providers can make images is the adapters' answer, in the report too.
 // - The user's choices are `agent/tools.json`, written by the host.
 //
-// A provider is one file in providers/ with `credential(registry)`,
+// The report is written once per configuration generation, by the first
+// runtime of that generation, in `session_start`; the host passes the
+// generation in JOUZU_DESKTOP_CONFIG_GENERATION. When the report is ready the
+// extension says so with `ctx.ui.setStatus(STATUS_KEY, "<generation> …")`, and
+// the host reads it then. Nothing is sent through the user's prompt.
+//
+// An image adapter is one file in providers/ with `credential(registry)`,
 // `listModels(credential)` -> [{ id, sizes }] and `generate(credential, { model,
 // size, prompt, signal })` -> { data, mime }. Every failure carries one of the
 // codes in providers/errors.mjs.
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { saveArtifact } from "./artifacts.mjs";
+import { effectiveChoice } from "./choice.mjs";
 import codex from "./providers/codex.mjs";
 import { coded } from "./providers/errors.mjs";
 import { runtimeProviders } from "./providers/runtime.mjs";
 import shisa from "./providers/shisa.mjs";
-import { DEFAULT_MAX_IMAGES, DEFAULT_SIZE, computeReport, readReport, writeBack, writeReport } from "./report.mjs";
+import { DEFAULT_MAX_IMAGES, DEFAULT_SIZE, computeReport, isNewer, readReport, writeBack, writeReport } from "./report.mjs";
 
 export const TOOL = "generate_image";
-export const REFRESH = "jouzu-image-refresh";
+/** The status key the report's readiness is announced under. */
+export const STATUS_KEY = "jouzu-desktop-providers";
+/** The variable the host passes the configuration generation in. */
+export const GENERATION_ENV = "JOUZU_DESKTOP_CONFIG_GENERATION";
 const OWN = [shisa, codex];
 const SIZES = ["1K", "2K", "4K"];
 
@@ -34,7 +46,7 @@ export function agentDir() {
   return value;
 }
 
-/** Every image provider the extension knows: its own adapters, then the runtime's. */
+/** Every image adapter: the extension's own, then the runtime's image providers. */
 export function providers(registry) {
   return [...OWN, ...runtimeProviders(registry, OWN.map(provider => provider.id))];
 }
@@ -68,23 +80,25 @@ export async function settings(dir = agentDir()) {
 /**
  * What a call will actually use, or why it cannot run: the switch, the
  * provider in the report, the model, the size and the count are all checked
- * here, before anyone is asked to approve.
+ * here, before anyone is asked to approve. Without arguments the call uses the
+ * choice in effect (choice.mjs), the one the Tools card shows.
  */
 export function resolve(current, report, input = {}) {
   const image = current.image;
   if (!image.enabled) throw coded("other", "Image generation is off in Settings → Tools.");
-  if (!report) throw coded("other", "Image providers are still being checked.");
-  const providerId = input.provider || image.provider || report.defaults?.provider;
-  const entry = report.providers.find(provider => provider.id === providerId);
-  if (!providerId || !entry) throw coded("other", providerId ? `${providerId} is not added as an image provider.` : "No image provider can make images.");
+  const offer = report?.image;
+  if (!offer) throw coded("other", "Image providers are not known yet.");
+  const choice = effectiveChoice(image, offer);
+  const entry = input.provider ? offer.providers.find(provider => provider.id === input.provider) : choice.provider;
+  if (!entry) throw coded("other", input.provider ? `${input.provider} is not added as an image provider.` : "No image provider can make images.");
   if (!entry.usable) throw coded(entry.code ?? "other", `${entry.label}: ${entry.reason ?? "cannot make images now."}`);
-  const settingsModel = providerId === image.provider ? image.model : "";
-  const modelId = input.model || settingsModel || entry.models[0]?.id;
+  const inEffect = entry === choice.provider;
+  const modelId = input.model || (inEffect ? choice.model?.id : entry.models[0]?.id);
   const model = entry.models.find(candidate => candidate.id === modelId);
   if (!model) throw coded("other", `${entry.label} does not offer the image model ${modelId}.`);
   let size = null;
   if (model.sizes.length) {
-    size = input.size || image.size;
+    size = input.size || (inEffect && model === choice.model ? choice.size : image.size);
     if (!model.sizes.includes(size)) throw coded("other", `${model.id} does not make ${size} images. It makes ${model.sizes.join(", ")}.`);
   }
   const images = input.count === undefined ? 1 : Number(input.count);
@@ -94,11 +108,26 @@ export function resolve(current, report, input = {}) {
   return { provider: entry.id, label: entry.label, model: model.id, size, count: images };
 }
 
-/** Recompute the report and write it. `generation` comes from the host. */
-export async function refresh(registry, { generation = null, recheck = false, dir = agentDir() } = {}) {
-  const previous = await readReport(dir);
-  const report = await computeReport(registry, providers(registry), { generation, previous, recheck });
+/**
+ * The report for `generation`: the one on disk when it is for this generation,
+ * else computed and written. A runtime started under an older generation than
+ * the report on disk leaves it alone (null): a newer configuration answered.
+ */
+export async function ensureReport(registry, generation, dir = agentDir()) {
+  const current = await readReport(dir);
+  if (current?.generation === generation) return current;
+  if (current && isNewer(current.generation, generation)) return null;
+  const report = await computeReport(registry, providers(registry), { generation });
+  // Another runtime may have answered while this one asked the services.
+  const latest = await readReport(dir);
+  if (latest?.generation === generation) return latest;
+  if (latest && isNewer(latest.generation, generation)) return null;
   return writeReport(dir, report);
+}
+
+/** Tell the host the report for this generation is on disk. */
+export function announce(ctx, report) {
+  if (report?.generation) ctx?.ui?.setStatus?.(STATUS_KEY, `${report.generation} ${report.computedAt}`);
 }
 
 async function saveImages(dir, { images, prompt, provider, model, sessionId, toolCallId }) {
@@ -128,23 +157,25 @@ async function saveImages(dir, { images, prompt, provider, model, sessionId, too
 }
 
 /** Run a call the tool_call hook resolved. Only run-time failures remain here. */
-export async function generate(registry, { provider: providerId, model, size, count: total, prompt, sessionId, toolCallId, signal }, dir = agentDir()) {
+export async function generate(registry, { provider: providerId, label = providerId, model, size, count: total, prompt, sessionId, toolCallId, signal, onWriteBack }, dir = agentDir()) {
   const provider = providers(registry).find(candidate => candidate.id === providerId);
   if (!provider) throw coded("other", `${providerId} is not an image provider.`);
   const credential = await provider.credential(registry).catch(() => undefined);
-  if (!credential) throw coded("sign-in-refused", `${provider.label} is no longer signed in.`);
+  if (!credential) throw coded("sign-in-refused", `${label} is no longer signed in.`);
   const images = [];
   try {
     for (let index = 0; index < total; index += 1) {
       images.push(await provider.generate(credential, { model, size, prompt, signal }));
     }
   } catch (error) {
-    // A refusal that will repeat is written back, so the tool goes away until it can work.
-    await writeBack(dir, provider.id, error, credential).catch(() => null);
+    // A refusal that will repeat is written back, so the tool goes away until
+    // the next configuration generation.
+    const written = await writeBack(dir, provider.id, error).catch(() => null);
+    if (written) onWriteBack?.(written);
     throw error;
   }
   const saved = await saveImages(dir, { images, prompt, provider: provider.id, model, sessionId, toolCallId });
-  return { provider: provider.id, label: provider.label, model, size, images: saved };
+  return { provider: provider.id, label, model, size, images: saved };
 }
 
 export function reviewText(resolved, prompt) {
@@ -164,26 +195,21 @@ function message(error) {
   return error?.detail ? `${error.message}\n${error.detail}` : String(error?.message ?? error);
 }
 
-function parseRefresh(args) {
-  const words = String(args ?? "").trim().split(/\s+/).filter(Boolean);
-  return { generation: words.find(word => !word.startsWith("--")) ?? null, recheck: words.includes("--recheck") };
-}
-
 export default function jouzuImage(pi) {
   const approved = new Set();
   let sessionId = "";
 
-  pi.on("session_start", (_event, ctx) => {
+  pi.on("session_start", async (_event, ctx) => {
     approved.clear();
     try { sessionId = ctx?.sessionManager?.getSessionId?.() ?? ""; } catch { sessionId = ""; }
-  });
-
-  // The host asks for a new report after every configuration change and on Check again.
-  pi.registerCommand(REFRESH, {
-    description: "Check which image providers can make images (used by Jouzu Desktop).",
-    handler: async (args, ctx) => {
-      await refresh(ctx.modelRegistry, parseRefresh(args));
-    },
+    // Only a runtime the desktop started has a generation; elsewhere there is no report.
+    const generation = process.env[GENERATION_ENV];
+    if (!generation) return;
+    try {
+      announce(ctx, await ensureReport(ctx.modelRegistry, generation));
+    } catch {
+      // Nothing is announced: the host shows the provider facts as unavailable.
+    }
   });
 
   // The tool is in a turn only when the switch is on and the chosen provider can
@@ -258,6 +284,8 @@ export default function jouzuImage(pi) {
       try {
         result = await generate(ctx.modelRegistry, {
           provider: params.provider,
+          label: (await readReport(agentDir()))?.image.providers.find(entry => entry.id === params.provider)?.label,
+          onWriteBack: written => announce(ctx, written),
           model: params.model,
           size: params.size ?? null,
           count: params.count ?? 1,

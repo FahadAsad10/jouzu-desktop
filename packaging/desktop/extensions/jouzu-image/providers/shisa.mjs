@@ -1,4 +1,4 @@
-// Shisa.AI image provider. One implementation of the image provider interface
+// Image provider for the `shisa` sign-in. One implementation of the image provider interface
 // (described in index.js): credential, listModels, generate.
 //
 // The credential is the runtime's: `getProviderAuth("shisa")`, the same path
@@ -29,7 +29,7 @@ async function failure(response) {
   // The router names its errors; the name decides over the status.
   if (code === "model_not_in_plan") return coded("not-allowed", "This account's plan does not include image generation.", raw);
   if (code === "insufficient_balance" || code === "free_allowance_exhausted") return coded("no-credit", "This account is out of credit for image generation.", raw);
-  if (response.status === 401) return coded("sign-in-refused", "Sign in to Shisa.AI again to generate images.", raw);
+  if (response.status === 401) return coded("sign-in-refused", "Sign in again to generate images.", raw);
   if (response.status === 402) return coded("no-credit", "This account is out of credit for image generation.", raw);
   if (response.status === 403) return coded("not-allowed", "This account cannot use image generation.", raw);
   if (response.status === 400) return coded("other", "The model or image size was rejected.", raw);
@@ -40,9 +40,8 @@ async function failure(response) {
 
 export default {
   id: "shisa",
-  label: "Shisa.AI",
 
-  /** The runtime's credential for Shisa.AI, or undefined when none is added. */
+  /** The runtime's credential for `shisa`, or undefined when none is added. */
   async credential(registry) {
     const resolved = await registry.getProviderAuth("shisa");
     const key = resolved?.auth?.apiKey;
@@ -60,7 +59,7 @@ export default {
       headers: { authorization: `Bearer ${credential.token}` },
       signal: AbortSignal.timeout(15_000),
     }).catch(error => {
-      throw coded("unreachable", "Shisa.AI could not be reached.", String(error?.message ?? error));
+      throw coded("unreachable", "The service could not be reached.", String(error?.message ?? error));
     });
     if (!response.ok) throw await failure(response);
     const body = await response.json().catch(() => null);
@@ -82,7 +81,7 @@ export default {
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(180_000)]) : AbortSignal.timeout(180_000),
     }).catch(error => {
       if (signal?.aborted) throw error;
-      throw coded("unreachable", "Shisa.AI could not be reached.", String(error?.message ?? error));
+      throw coded("unreachable", "The service could not be reached.", String(error?.message ?? error));
     });
     if (!response.ok) throw await failure(response);
     const body = await response.json().catch(() => null);
