@@ -223,7 +223,9 @@ pub struct Installation {
     log_home: Option<PathBuf>,
     /// Called on every change (the host publishes `AppView`).
     on_change: OnceLock<Hook>,
-    /// Called when the installation becomes `ready` (the host starts its warm runtime).
+    /// Called when an installation has finished and its files are whole, just
+    /// before it is published `ready` (the host starts its warm runtime). The
+    /// state still reads the previous one while it runs.
     on_ready: OnceLock<Hook>,
     /// Called before files are replaced (the host stops its runtimes, which
     /// would otherwise keep the old files open).
@@ -475,6 +477,14 @@ impl Installation {
             ),
             (state, None) => self.log("info", "installation.done", json!({ "action": action.name(), "state": view_state(state) })),
         }
+        // What starts with a usable installation (the warm runtime) starts
+        // before anyone is told it is `ready`: a client acting on that news, or
+        // a session start, finds it there (0016).
+        if ready {
+            if let Some(hook) = self.on_ready.get() {
+                hook();
+            }
+        }
         {
             let mut inner = self.lock();
             inner.state = state;
@@ -482,11 +492,6 @@ impl Installation {
             inner.error = error;
         }
         self.changed();
-        if ready {
-            if let Some(hook) = self.on_ready.get() {
-                hook();
-            }
-        }
         self.read_tools();
     }
 

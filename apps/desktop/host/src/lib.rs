@@ -6296,6 +6296,38 @@ mod session_tests {
         }
     }
 
+    /// ADR 0029 and 0016: whoever sees the installation `ready` (a client told
+    /// by AppView, a session start) finds the warm runtime already there, so a
+    /// client aiming it at its folder at once is not answered `off`. The
+    /// installation is watched from its own change hook, which runs on every
+    /// publish, so no wait in the test can hide a gap.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn the_warm_runtime_exists_when_the_installation_is_published_ready() {
+        let managed = tempfile::tempdir().unwrap();
+        let (manager, installation, _gate) = installed_manager(managed.path());
+        manager.enable_warm_runtime();
+        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        {
+            let manager = Arc::downgrade(&manager);
+            let watched = Arc::downgrade(&installation);
+            let seen = seen.clone();
+            installation.on_change(move || {
+                let (Some(manager), Some(installation)) = (manager.upgrade(), watched.upgrade()) else { return };
+                if installation.is_ready() {
+                    seen.lock().unwrap().push(manager.warm_runtime().is_some());
+                }
+            });
+        }
+        installation.begin();
+        wait_installed(&installation).await;
+        let seen = seen.lock().unwrap().clone();
+        assert!(!seen.is_empty(), "the ready state was never published");
+        assert!(seen.iter().all(|present| *present), "published ready without a warm runtime: {seen:?}");
+        // And without waiting: right after `ready` is seen.
+        assert!(manager.warm_runtime().is_some());
+        manager.stop_all();
+    }
+
     /// ADR 0029 (and #87): on a first launch the host installs the runtime
     /// itself. A session asked for meanwhile is refused with the installation's
     /// state, not with missing files; once it is `ready`, the warm runtime
