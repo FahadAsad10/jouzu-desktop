@@ -114,7 +114,7 @@ exactly one state:
 | Unavailable (the runtime answered without a report) | One line saying the provider details are unavailable; the reason under Details | **Check again** |
 | No provider added | The switch, off and disabled; one line pointing to Model providers | **Open Model providers** |
 | Providers added, none can make images | The switch, off and disabled; one line per provider with its reason (Details holds the service's text) | **Open Model providers**, **Check again** |
-| At least one can make images | The switch; when on: provider, model, size (only for models with sizes), images per call | Each choice saves only itself |
+| At least one can make images | The switch; when on: the provider, and under the chosen one its model, size (only for models with sizes) and images per call | Each choice saves only itself |
 | The chosen provider cannot make images, another can | As above, with the reason under the provider | **Open Model providers** and **Check again** when a new sign-in or credit can fix it |
 
 Providers nobody added are never listed. A saved switch that is on while
@@ -123,7 +123,8 @@ when a provider can.
 
 The provider is the first level. Nothing is chosen for the user: with no
 provider chosen the card shows only the provider list ("Choose a provider"), and
-the model, size and images per call appear once one is chosen. The tool does
+the model, size and images per call appear once one is chosen, one level under
+the provider: an indented section headed with that provider's name. The tool does
 the same (`effectiveChoice`): with no provider chosen, or the chosen one no
 longer added, it is not offered in a turn. Before the report is loaded the card
 shows the saved switch, which cannot be used yet.

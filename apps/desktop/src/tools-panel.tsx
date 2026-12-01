@@ -128,8 +128,9 @@ export function ToolsPanel({ onOpenProviders }: { onOpenProviders?: () => void }
         <Label htmlFor="image-enabled">{t.enableImageGeneration}</Label>
         <Switch id="image-enabled" aria-label={t.enableImageGeneration} checked={image.enabled} disabled={busy} onCheckedChange={enabled => void save({ enabled })} />
       </div>
-      {image.enabled && <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-sm"><span className="text-muted-foreground">{t.imageProvider}</span>
+      {image.enabled && <div className="space-y-3">
+        {/* First level: the provider, on its own. */}
+        <label className="block text-sm"><span className="text-muted-foreground">{t.imageProvider}</span>
           <select aria-label={t.imageProvider} className={select} value={provider?.id ?? ""} disabled={busy} onChange={event => {
             const next = usable.find(entry => entry.id === event.target.value);
             if (next) void save({ provider: next.id, model: next.models[0]?.id ?? "" });
@@ -141,27 +142,33 @@ export function ToolsPanel({ onOpenProviders }: { onOpenProviders?: () => void }
           </select>
           {provider && !provider.usable && <span role="alert" className="mt-1 block text-xs text-destructive"><Why t={t} provider={provider} name={nameOf(provider.id)} /></span>}
         </label>
-        {provider?.usable && <label className="text-sm"><span className="text-muted-foreground">{t.imageModel}</span>
-          <select aria-label={t.imageModel} className={select} value={model?.id ?? ""} disabled={busy} onChange={event => {
-            const next = provider.models.find(entry => entry.id === event.target.value);
-            if (!next) return;
-            const size = !next.sizes.length || next.sizes.includes(image.size) ? undefined : next.sizes[0];
-            void save({ provider: provider.id, model: next.id, ...(size ? { size } : {}) });
-          }}>
-            {!model && <option value="">{t.noModels}</option>}
-            {provider.models.map(entry => <option key={entry.id} value={entry.id}>{entry.id}</option>)}
-          </select>
-        </label>}
-        {provider?.usable && sizes.length > 0 && <label className="text-sm"><span className="text-muted-foreground">{t.imageSize}</span>
-          <select aria-label={t.imageSize} className={select} value={size ?? sizes[0]} disabled={busy} onChange={event => void save({ size: event.target.value })}>
-            {sizes.map(size => <option key={size} value={size}>{size}</option>)}
-          </select>
-        </label>}
-        {provider?.usable && <label className="text-sm"><span className="text-muted-foreground">{t.imagesPerCall}</span>
-          <select aria-label={t.imagesPerCall} className={select} value={image.maxImages} disabled={busy} onChange={event => void save({ maxImages: Number(event.target.value) })}>
-            {MAX_IMAGES.map(max => <option key={max} value={max}>{max}</option>)}
-          </select>
-        </label>}
+        {/* Second level: the chosen provider's own settings, under it. */}
+        {provider?.usable && <section data-image-provider-settings={provider.id} aria-label={nameOf(provider.id)} className="ml-1 space-y-3 border-l-2 border-border pl-4">
+          <p className="text-xs font-medium text-muted-foreground">{nameOf(provider.id)}</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-sm"><span className="text-muted-foreground">{t.imageModel}</span>
+              <select aria-label={t.imageModel} className={select} value={model?.id ?? ""} disabled={busy} onChange={event => {
+                const next = provider.models.find(entry => entry.id === event.target.value);
+                if (!next) return;
+                const size = !next.sizes.length || next.sizes.includes(image.size) ? undefined : next.sizes[0];
+                void save({ provider: provider.id, model: next.id, ...(size ? { size } : {}) });
+              }}>
+                {!model && <option value="">{t.noModels}</option>}
+                {provider.models.map(entry => <option key={entry.id} value={entry.id}>{entry.id}</option>)}
+              </select>
+            </label>
+            {sizes.length > 0 && <label className="text-sm"><span className="text-muted-foreground">{t.imageSize}</span>
+              <select aria-label={t.imageSize} className={select} value={size ?? sizes[0]} disabled={busy} onChange={event => void save({ size: event.target.value })}>
+                {sizes.map(size => <option key={size} value={size}>{size}</option>)}
+              </select>
+            </label>}
+            <label className="text-sm"><span className="text-muted-foreground">{t.imagesPerCall}</span>
+              <select aria-label={t.imagesPerCall} className={select} value={image.maxImages} disabled={busy} onChange={event => void save({ maxImages: Number(event.target.value) })}>
+                {MAX_IMAGES.map(max => <option key={max} value={max}>{max}</option>)}
+              </select>
+            </label>
+          </div>
+        </section>}
       </div>}
       {provider && !provider.usable && FIXED_IN_PROVIDERS.includes(provider.code ?? "") && <div className="flex flex-wrap gap-2">
         {openProviders}

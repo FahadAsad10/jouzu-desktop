@@ -106,6 +106,17 @@ describe("the image generation card", () => {
     expect(markup).not.toContain("Choose a provider");
   });
 
+  it("puts the chosen provider's model, size and images per call one level under the provider", () => {
+    const markup = render(tools([shisa, chatgpt], "ready", { ...settings.image, provider: "shisa" }));
+    const provider = markup.indexOf('aria-label="Image provider"');
+    const section = markup.indexOf('data-image-provider-settings="shisa"');
+    expect(provider).toBeGreaterThan(-1);
+    expect(section).toBeGreaterThan(provider);
+    const nested = markup.slice(section);
+    for (const label of ["Image model", "Image size", "Images per call"]) expect(nested).toContain(`aria-label="${label}"`);
+    expect(nested).not.toContain('aria-label="Image provider"');
+  });
+
   it("shows no size for a model without a size choice", () => {
     const markup = render(tools([{ ...chatgpt, models: [{ id: "flux", sizes: [] }] }], "ready", { ...settings.image, provider: "openai-codex" }));
     expect(markup).toContain('aria-label="Image model"');
