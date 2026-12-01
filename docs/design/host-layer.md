@@ -153,29 +153,49 @@ describes no screens; what a person sees is in the UI document.
   polls, refetches or keeps a list of its own; while `updating` it offers no
   list. `GET /v1/models` still asks a ready warm runtime directly.
 
-### 4.1 Tools and the image report
+### 4.1 Providers, tools and the provider report
+
+Every provider fact comes from the session runtime, through one report (#249
+design v3). Model providers, the model picker and the Tools card all read it, so
+a provider has one name and one state everywhere.
 
 | Fact | Single owner | Where |
 |---|---|---|
+| Which providers exist, their names, sign-in and key support, whether each is added, the credential's type | the runtime, read by Desktop's `jouzu-image` extension through `ctx.modelRegistry` | `agent/jouzu-desktop/providers.json` `providers`, written only by the extension |
+| Which added providers can make images, their models and sizes, and the defaults | the extension's image adapters (`shisa.mjs`, `codex.mjs`, the runtime's image models), with the runtime's credentials | the same report, `image` |
 | The user's choices (switch, provider, model, size, images per call, reviewed tools) | host | `agent/tools.json`, written only by the host (`PATCH /v1/tools`) and read by the extension at every turn and call |
-| Which added providers can make images, their models and sizes, and the defaults | the `jouzu-image` extension, inside a runtime | `agent/jouzu-image/report.json`, written only by the extension |
-| Credentials | the runtime | the extension asks `getProviderAuth(id)`; a runtime provider counts as added only when `getProviderAuthStatus(id).configured` |
+| The choice in effect | one pure function, `jouzu-image/choice.mjs` `effectiveChoice` | imported by the extension and by the Tools card; not stored |
 
-- **Refresh.** When the first warm runtime of a new generation is ready, the
-  host sends it the extension command `/jouzu-image-refresh <token>` as an RPC
-  `prompt` (an extension command runs at once, answers `handled`, starts no turn
-  and writes nothing to the session file). The token names this host process
-  and the generation. The host then reads the report and takes it only when it
-  carries the current token. `POST /v1/tools/refresh` (Check again) sends the
-  same command with `--recheck`.
+- **When.** The host starts every runtime with
+  `JOUZU_DESKTOP_CONFIG_GENERATION=<host start>-<generation>`. In
+  `session_start` the extension writes the report for that generation, unless
+  one is already there (then the services are not asked again), and announces it
+  with `ctx.ui.setStatus("jouzu-desktop-providers", "<generation> <time>")`, the
+  documented extension-to-client channel. The host reads the report when the
+  announcement for the current generation arrives (from a warm runtime or a
+  session's); the announcement is never shown as a status line. A runtime of an
+  older generation leaves a newer report alone. Nothing is sent as a `prompt`.
+- **No report.** A runtime that answered `get_state` and announced no report
+  within 60 s has no extension to write one: `AppView.providers` and
+  `AppView.tools` are `unavailable`, with the reason. A later announcement
+  replaces that.
+- **Check again** (`POST /v1/tools/refresh`) is a new configuration generation,
+  the path a sign-in or a saved key takes.
 - **Write-back.** A generation refused for a lasting reason (plan, credit,
-  sign-in) is written into the report by the extension, with a fingerprint of
-  the credential it was refused for; the provider is not offered again with that
-  credential until Check again or a new sign-in. The host reads the report again
-  when a `generate_image` call ends in an error.
-- **AppView.tools** is `{ settings, report, state }`: `checking` until the report
-  for the current generation arrived (the last report stays for reference),
-  then `ready`. `GET /v1/tools` returns the same block.
+  sign-in) is written into the report by the extension and announced again; the
+  provider is not offered again in that generation.
+- **Added** is the runtime's `getProviderAuthStatus(id).configured`. An added
+  provider whose credential the runtime will not hand out (`getProviderAuth`
+  gives none, as for a key saved for a sign-in-only provider, #289) is listed as
+  `credential: "refused"`, and its image entry as `sign-in-refused`.
+- **AppView.providers** is `{ state, reason, list }` and **AppView.tools**
+  `{ settings, report, state, reason }`, `report` being the image part. `state` is
+  `checking` until the report for the current generation arrived (the last one
+  stays for reference), then `ready`, or `unavailable`. `GET /v1/tools` returns
+  the tools block. `control.mjs` reports no provider list; it performs writes and
+  reports the Shisa account and language state. Which providers the Shisa
+  sign-in authenticates (`account.providers`) is still derived there from the
+  active catalog: the runtime exposes no fact that ties a provider to it.
 - **Saving** is `PATCH /v1/tools` with only the fields that changed. The host
   checks types and ranges only: an empty provider or model means "not chosen",
   and turning the switch off is `{ "enabled": false }` whatever else is saved.

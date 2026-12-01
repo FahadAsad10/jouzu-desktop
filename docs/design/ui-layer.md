@@ -111,6 +111,7 @@ exactly one state:
 | State | Shows | Actions |
 |---|---|---|
 | Checking (no report for this configuration yet) | One line: "Checking…" | None |
+| Unavailable (the runtime answered without a report) | One line saying the provider details are unavailable; the reason under Details | **Check again** |
 | No provider added | The switch, off and disabled; one line pointing to Model providers | **Open Model providers** |
 | Providers added, none can make images | The switch, off and disabled; one line per provider with its reason (Details holds the service's text) | **Open Model providers**, **Check again** |
 | At least one can make images | The switch; when on: provider, model, size (only for models with sizes), images per call | Each choice saves only itself |
@@ -118,7 +119,16 @@ exactly one state:
 
 Providers nobody added are never listed. A saved switch that is on while
 nothing can make images shows off; the saved choice is kept and applies again
-when a provider can.
+when a provider can. The provider, model and size shown are the choice in
+effect (`effectiveChoice`, the rule the tool applies): a saved provider that was
+removed shows the one the tool will use.
+
+Every provider name on this card, in Model providers and in the model picker is
+the runtime's, from `AppView.providers`; product text takes the name as a
+placeholder (`{shisa}`), so no screen writes a provider's name of its own. Model
+providers offers sign-in for any provider the runtime lists with `oauth`, and
+shows the credential's type: "Key saved", "Signed in", or "Key refused" when the
+runtime will not use it.
 
 ### 6.2 Model picker during a configuration change
 
