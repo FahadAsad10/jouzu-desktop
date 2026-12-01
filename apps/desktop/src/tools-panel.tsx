@@ -85,26 +85,15 @@ export function ToolsPanel({ onOpenProviders }: { onOpenProviders?: () => void }
       <Button type="button" variant="outline" className="h-8 px-3 text-xs" disabled={busy} onClick={() => void checkAgain()}>{t.imageCheckAgain}</Button>
     </div>;
   } else if (state === "checking" || !tools?.report) {
-    // Not loaded yet: the saved switch, which cannot be used until the report arrives.
-    body = <div data-image-state="checking" className="flex items-center justify-between gap-4">
-      <Label htmlFor="image-enabled">{t.enableImageGeneration}</Label>
-      <Switch id="image-enabled" aria-label={t.enableImageGeneration} checked={tools?.settings.image.enabled ?? false} disabled />
-    </div>;
+    // Not loaded yet: only the saved switch in the title, which cannot be used until the report arrives.
+    body = null;
   } else if (state === "none-added") {
     body = <div data-image-state="none-added" className="space-y-3">
-      <div className="flex items-center justify-between gap-4">
-        <Label htmlFor="image-enabled">{t.enableImageGeneration}</Label>
-        <Switch id="image-enabled" aria-label={t.enableImageGeneration} checked={false} disabled />
-      </div>
       <p className="text-sm text-muted-foreground">{t.noImageProvider}</p>
       {openProviders}
     </div>;
   } else if (state === "none-usable") {
     body = <div data-image-state="none-usable" className="space-y-3">
-      <div className="flex items-center justify-between gap-4">
-        <Label htmlFor="image-enabled">{t.enableImageGeneration}</Label>
-        <Switch id="image-enabled" aria-label={t.enableImageGeneration} checked={false} disabled />
-      </div>
       <p className="text-sm text-muted-foreground">{t.imageNoneUsable}</p>
       <ul className="space-y-1 text-xs text-muted-foreground">
         {tools.report.providers.map(provider => <li key={provider.id}><Why t={t} provider={provider} name={nameOf(provider.id)} /></li>)}
@@ -123,12 +112,8 @@ export function ToolsPanel({ onOpenProviders }: { onOpenProviders?: () => void }
     const { provider, model, size } = effectiveChoice(image, tools.report);
     const usable = providers.filter(entry => entry.usable);
     const sizes = model?.sizes ?? [];
-    body = <div data-image-state="usable" className="space-y-4">
-      <div className="flex items-center justify-between gap-4">
-        <Label htmlFor="image-enabled">{t.enableImageGeneration}</Label>
-        <Switch id="image-enabled" aria-label={t.enableImageGeneration} checked={image.enabled} disabled={busy} onCheckedChange={enabled => void save({ enabled })} />
-      </div>
-      {image.enabled && <div className="space-y-3">
+    body = image.enabled && <div data-image-state="usable" className="space-y-3">
+      <div className="space-y-3">
         {/* First level: the provider, on its own. */}
         <label className="block text-sm"><span className="text-muted-foreground">{t.imageProvider}</span>
           <select aria-label={t.imageProvider} className={select} value={provider?.id ?? ""} disabled={busy} onChange={event => {
@@ -167,11 +152,13 @@ export function ToolsPanel({ onOpenProviders }: { onOpenProviders?: () => void }
             </select>
           </label>
         </div>}
-      </div>}
+      </div>
       {provider && !provider.usable && FIXED_IN_PROVIDERS.includes(provider.code ?? "") && <div className="flex flex-wrap gap-2">
         {openProviders}
         <Button type="button" variant="outline" className="h-8 px-3 text-xs" disabled={busy} onClick={() => void checkAgain()}>{t.imageCheckAgain}</Button>
       </div>}
+      {/* Only while the tool is on: its calls wait for the user's review. */}
+      <p className="text-xs text-muted-foreground">{fill(t.reviewedCalls, { names: tools.settings.reviewTools.join(", ") })}</p>
     </div>;
   }
 
@@ -182,18 +169,24 @@ export function ToolsPanel({ onOpenProviders }: { onOpenProviders?: () => void }
     <Button type="button" variant="outline" className="h-8 px-3 text-xs" disabled={busy} onClick={() => void checkAgain()}>{t.imageCheckAgain}</Button>
   </div>;
 
-  return <Card className="border-border shadow-none">
+  // The switch is the card's title, as on the other settings cards. It can be
+  // turned on only while a provider can make images; the saved value is kept.
+  const canSwitch = state === "usable";
+  const on = (state === "usable" || state === "checking") && !!tools?.settings.image.enabled;
+  const content = body || staleMark || error != null;
+
+  return <Card className="border-border shadow-none" data-image-card={state}>
     <CardHeader>
-      <CardTitle>{t.imageGeneration}</CardTitle>
+      <div className="flex items-center justify-between gap-4">
+        <CardTitle><Label htmlFor="image-enabled">{t.imageGeneration}</Label></CardTitle>
+        <Switch id="image-enabled" aria-label={t.imageGeneration} checked={on} disabled={!canSwitch || busy} onCheckedChange={enabled => void save({ enabled })} />
+      </div>
       <CardDescription>{t.imageGenerationHint}</CardDescription>
     </CardHeader>
-    <CardContent className="space-y-4">
+    {content && <CardContent className="space-y-4">
       {body}
       {staleMark}
       {error != null && <ErrorLine raw={error} failed={t.toolsChangeFailed} onDismiss={() => setError(null)} />}
-      {tools && <div className="border-t border-border pt-3 text-xs text-muted-foreground">
-        {fill(t.reviewedCalls, { names: tools.settings.reviewTools.join(", ") })}
-      </div>}
-    </CardContent>
+    </CardContent>}
   </Card>;
 }

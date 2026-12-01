@@ -121,6 +121,11 @@ Providers nobody added are never listed. A saved switch that is on while
 nothing can make images shows off; the saved choice is kept and applies again
 when a provider can.
 
+The card is titled "Image generation" and that title is the switch, as on the
+other settings cards: one line with the switch at its right, one line of
+description. While the switch is off nothing else shows, and the reviewed calls
+line shows only while it is on.
+
 The provider is the first level. Nothing is chosen for the user: with no
 provider chosen the card shows only the provider list ("Choose a provider"), and
 the model, size and images per call appear once one is chosen, one level under

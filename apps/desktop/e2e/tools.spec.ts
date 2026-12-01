@@ -60,7 +60,7 @@ test("with a usable provider, the card edits the image settings field by field",
 // #249: turning the switch off sends only the switch, with or without a provider.
 test("turning image generation off sends only the switch", async ({ page }) => {
   const { dialog, saves, errors } = await openTools(page, () => [shisa]);
-  await dialog.getByRole("switch", { name: "Enable image generation" }).click();
+  await dialog.getByRole("switch", { name: "Image generation" }).click();
   await expect.poll(() => saves.at(-1) ?? null).toEqual({ enabled: false });
   await expect(dialog.getByLabel("Provider", { exact: true })).toHaveCount(0);
   expect(errors).toEqual([]);
@@ -68,7 +68,7 @@ test("turning image generation off sends only the switch", async ({ page }) => {
 
 test("with no provider added, the switch is off and Model providers is offered", async ({ page }) => {
   const { dialog, saves, errors } = await openTools(page, () => []);
-  await expect(dialog.getByRole("switch", { name: "Enable image generation" })).toBeDisabled();
+  await expect(dialog.getByRole("switch", { name: "Image generation" })).toBeDisabled();
   await expect(dialog.getByText("No image provider added.", { exact: false })).toBeVisible();
   await dialog.getByRole("button", { name: "Open Model providers" }).click();
   await expect(dialog.getByRole("tab", { name: "Model providers" })).toHaveAttribute("aria-selected", "true");
@@ -78,7 +78,7 @@ test("with no provider added, the switch is off and Model providers is offered",
 
 test("a free account says its plan has no images, and Check again asks once more", async ({ page }) => {
   const { dialog, refreshes, errors } = await openTools(page, () => [freeShisa]);
-  await expect(dialog.getByRole("switch", { name: "Enable image generation" })).toBeDisabled();
+  await expect(dialog.getByRole("switch", { name: "Image generation" })).toBeDisabled();
   await expect(dialog.getByText("Shisa.AI: This account's plan does not include image generation.")).toBeVisible();
   // Providers nobody added are never listed.
   await expect(dialog.getByText("OpenRouter")).toHaveCount(0);
@@ -109,7 +109,7 @@ test("a sign-in updates the Tools card without a restart or a read of its own", 
   await page.evaluate(() => fetch("/v1/config/shisa-login", { method: "POST", body: "{}" }));
   // Shisa.AI is offered now; nothing is chosen for the user.
   await expect(dialog.getByLabel("Provider", { exact: true }).locator("option")).toHaveText(["Choose a provider", "Shisa.AI"]);
-  await expect(dialog.getByRole("switch", { name: "Enable image generation" })).toBeEnabled();
+  await expect(dialog.getByRole("switch", { name: "Image generation" })).toBeEnabled();
   // The page read nothing again: the change arrived with app.updated.
   expect(reads).toEqual([]);
   expect(errors).toEqual([]);

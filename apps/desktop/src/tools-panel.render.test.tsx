@@ -60,7 +60,7 @@ describe("the image generation card", () => {
 
   it("before the report is loaded: the saved switch, which cannot be used yet, and nothing else", () => {
     const markup = render(tools(null, "checking"));
-    expect(markup).toContain('data-image-state="checking"');
+    expect(markup).toContain('data-image-card="checking"');
     expect(markup).not.toContain("Checking image providers");
     expect(markup).not.toContain("animate-spin");
     expect(markup).toMatch(/aria-checked="true"[^>]*disabled|disabled[^>]*aria-checked="true"/u);
@@ -128,6 +128,14 @@ describe("the image generation card", () => {
     expect(markup).toContain('data-image-state="usable"');
     expect(markup).toContain('role="alert"');
     expect(markup).toContain("Open Model providers");
+  });
+
+  it("is one switch titled Image generation; while it is off, nothing else shows", () => {
+    const markup = render(tools([shisa], "ready", { ...settings.image, enabled: false, provider: "shisa" }));
+    expect(markup).toContain('aria-label="Image generation"');
+    expect(markup).not.toContain("Enable image generation");
+    expect(markup).not.toContain('aria-label="Provider"');
+    expect(markup).not.toContain("Reviewed calls");
   });
 
   it("is decided by the report alone", () => {
