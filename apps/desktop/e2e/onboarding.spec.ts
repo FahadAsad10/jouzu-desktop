@@ -127,22 +127,25 @@ test('#276: until the runtime has answered which models exist, no chat is shown'
  await expect(waiting).toHaveCount(0);
 });
 
-// Provider names are the runtime's: before its provider report, the setup page names no provider at all.
-test('before the runtime reports its providers, the setup page says so and names none', async ({page}) => {
+// The setup page never waits for the provider report: Shisa sign-in works at once,
+// and only the provider picker, which needs the runtime's list, says it is loading.
+test('before the runtime reports its providers, Shisa sign-in works and only the picker is loading', async ({page}) => {
  await openSetup(page,{modelReady:false,providers:()=>undefined});
  await expect(page.getByRole('heading',{name:'Connect a model'})).toBeVisible();
- await expect(page.getByRole('status').filter({hasText:'Checking the providers with the runtime'})).toBeVisible();
- await expect(page.getByText(/shisa/i)).toHaveCount(0);
- await expect(page.getByText('{shisa}',{exact:false})).toHaveCount(0);
- await expect(page.getByRole('button',{name:/Sign in/})).toHaveCount(0);
+ await expect(page.getByText('Sign in with Shisa or connect another provider to get started.')).toBeVisible();
+ await expect(page.getByRole('button',{name:'Sign in to Shisa',exact:true})).toBeEnabled();
+ await expect(page.locator('[data-providers-state]')).toHaveCount(0);
+ await page.getByRole('combobox',{name:'Service'}).click();
+ await expect(page.getByRole('status').filter({hasText:'Loading providers'})).toBeVisible();
 });
 
-test('a runtime that reported no providers leaves the setup page with the reason and Check again', async ({page}) => {
+test('a runtime that reported no providers: the picker says so and offers Check again', async ({page}) => {
  let reported=false;
  await openSetup(page,{modelReady:false,providers:()=>reported?undefined:null});
+ await expect(page.getByRole('button',{name:'Sign in to Shisa',exact:true})).toBeEnabled();
+ await page.getByRole('combobox',{name:'Service'}).click();
  const unavailable=page.locator('[data-providers-state="unavailable"]');
- await expect(unavailable).toContainText('Provider details are unavailable');
- await expect(page.getByText(/shisa/i)).toHaveCount(0);
+ await expect(unavailable).toContainText('Providers could not be listed.');
  reported=true;
  await unavailable.getByRole('button',{name:'Check again'}).click();
  await expect(page.locator('[data-providers-state="checking"]')).toBeVisible();

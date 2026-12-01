@@ -41,11 +41,25 @@ describe("the image generation card", () => {
     expect(markup).toMatch(/<option value="openai-codex" selected="">OpenAI Codex \(legacy\)<\/option>/u);
   });
 
-  it("shows only Checking until the report for this configuration arrived", () => {
+  it("keeps showing the last report while the next is checked: nothing flashes", () => {
     const markup = render(tools([shisa], "checking"));
+    expect(markup).toContain('data-image-state="usable"');
+    expect(markup).not.toContain("Checking image providers");
+    expect(markup).not.toContain("data-image-stale");
+  });
+
+  it("with no report ever: the saved switch, not usable yet, and a spinner, no sentence", () => {
+    const markup = render(tools(null, "checking"));
     expect(markup).toContain('data-image-state="checking"');
-    expect(markup).toContain("Checking image providers");
-    expect(markup).not.toContain("Image provider<");
+    expect(markup).toContain('aria-label="Checking image providers…"');
+    expect(markup).toMatch(/aria-checked="true"[^>]*disabled|disabled[^>]*aria-checked="true"/u);
+  });
+
+  it("a failed check with an earlier report keeps the report and marks Check again", () => {
+    const markup = render({ ...tools([shisa], "unavailable"), reason: "no report" });
+    expect(markup).toContain('data-image-state="usable"');
+    expect(markup).toContain("data-image-stale");
+    expect(markup).toContain('title="no report"');
   });
 
   it("with no provider added: the switch is off and cannot turn on, and Model providers is offered", () => {

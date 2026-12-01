@@ -93,9 +93,28 @@ impl KnownModels {
         }
     }
 
-    /// Set once when the host starts: the runtime home's agent folder.
+    /// Set once when the host starts: the runtime home's agent folder. The
+    /// report a runtime wrote before this host started is the last known one:
+    /// it is shown from the first frame, `checking` until a runtime of this
+    /// host start announces its own, so a person is not kept waiting for facts
+    /// that rarely change.
     pub fn read_reports_in(&self, agent_dir: PathBuf) {
-        let _ = self.report_path.set(agent_dir.join("jouzu-desktop").join("providers.json"));
+        let path = agent_dir.join("jouzu-desktop").join("providers.json");
+        let last = std::fs::read_to_string(&path)
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            .filter(|report| {
+                report.get("schema").and_then(Value::as_u64) == Some(REPORT_SCHEMA)
+                    && report.get("providers").is_some_and(Value::is_array)
+                    && report.pointer("/image/providers").is_some_and(Value::is_array)
+            });
+        if let Some(report) = last {
+            let mut held = self.report_lock();
+            if held.report.is_none() {
+                held.report = Some(report);
+            }
+        }
+        let _ = self.report_path.set(path);
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Known> {
@@ -295,6 +314,9 @@ impl KnownModels {
 }
 
 /// The status key Desktop's extension announces its provider report under.
+/// The provider report schema this host reads (`report.mjs` `SCHEMA`).
+const REPORT_SCHEMA: u64 = 2;
+
 pub const REPORT_STATUS_KEY: &str = "jouzu-desktop-providers";
 
 /// The text of a provider report announcement, when `record` is one: an
@@ -375,6 +397,30 @@ mod tests {
             .to_string(),
         )
         .unwrap();
+    }
+
+    #[test]
+    fn the_report_of_an_earlier_host_start_is_shown_until_a_new_one_arrives() {
+        let folder = tempfile::tempdir().unwrap();
+        write_report(folder.path(), "0000000000000000-3");
+        let known = KnownModels::new();
+        known.read_reports_in(folder.path().to_path_buf());
+        // Shown from the first frame, still being checked.
+        let view = known.providers_view();
+        assert_eq!(view["state"], "checking");
+        assert_eq!(view["list"][0]["name"], "Shisa");
+        assert_eq!(known.image_view().0["usable"], true);
+        let token = known.report_token(known.generation());
+        write_report(folder.path(), &token);
+        known.announced(&format!("{token} t"));
+        assert_eq!(known.providers_view()["state"], "ready");
+        // Another schema is not read.
+        let other = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(other.path().join("jouzu-desktop")).unwrap();
+        std::fs::write(other.path().join("jouzu-desktop/providers.json"), json!({ "schema": 1, "providers": [], "image": { "providers": [] } }).to_string()).unwrap();
+        let fresh = KnownModels::new();
+        fresh.read_reports_in(other.path().to_path_buf());
+        assert_eq!(fresh.providers_view()["list"], json!([]));
     }
 
     #[test]

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CircleAlert, Loader2 } from "lucide-react";
 import { useApi } from "./api/context";
 import { useAppView, type ImageProvider, type ImageSettings, type ToolsView } from "./app-view";
 import { Button } from "./components/ui/button";
@@ -27,12 +28,16 @@ const FIXED_IN_PROVIDERS = ["sign-in-refused", "no-credit", "not-allowed"];
 const MAX_IMAGES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const select = "mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm";
 
-/** The card's state, decided from the settings and the image tool's report only. */
+/**
+ * The card's state, decided from the settings and the image tool's report only.
+ * A report once received keeps the card on it: a check in progress changes
+ * nothing on screen, and a check that failed only marks Check again. Only when
+ * no report was ever received is the card waiting, or unavailable.
+ */
 export type ImageCardState = "checking" | "unavailable" | "none-added" | "none-usable" | "usable";
 
 export function imageCardState(tools: ToolsView | undefined): ImageCardState {
-  if (tools?.state === "unavailable") return "unavailable";
-  if (!tools || tools.state === "checking" || !tools.report) return "checking";
+  if (!tools?.report) return tools?.state === "unavailable" ? "unavailable" : "checking";
   if (!tools.report.providers.length) return "none-added";
   return tools.report.usable ? "usable" : "none-usable";
 }
@@ -75,7 +80,11 @@ export function ToolsPanel({ onOpenProviders }: { onOpenProviders?: () => void }
       <Button type="button" variant="outline" className="h-8 px-3 text-xs" disabled={busy} onClick={() => void checkAgain()}>{t.imageCheckAgain}</Button>
     </div>;
   } else if (state === "checking" || !tools?.report) {
-    body = <p role="status" data-image-state="checking" className="text-sm text-muted-foreground">{t.imageChecking}</p>;
+    // Nothing known yet (a first run): the saved switch, not usable yet, and a spinner beside it.
+    body = <div data-image-state="checking" className="flex items-center justify-between gap-4">
+      <Label htmlFor="image-enabled">{t.enableImageGeneration}</Label>
+      <span className="flex items-center gap-2"><Loader2 role="status" aria-label={t.imageChecking} className="size-4 animate-spin text-muted-foreground" /><Switch id="image-enabled" aria-label={t.enableImageGeneration} checked={tools?.settings.image.enabled ?? false} disabled /></span>
+    </div>;
   } else if (state === "none-added") {
     body = <div data-image-state="none-added" className="space-y-3">
       <div className="flex items-center justify-between gap-4">
@@ -153,6 +162,13 @@ export function ToolsPanel({ onOpenProviders }: { onOpenProviders?: () => void }
     </div>;
   }
 
+  // The latest check failed while an earlier report is shown: only Check again says so.
+  const stale = tools?.state === "unavailable" && !!tools.report;
+  const staleMark = stale && <div className="flex items-center justify-end gap-2">
+    <span data-image-stale role="img" aria-label={t.providersUnavailable} title={tools?.reason ?? t.providersUnavailable}><CircleAlert className="size-4 text-destructive" aria-hidden="true" /></span>
+    <Button type="button" variant="outline" className="h-8 px-3 text-xs" disabled={busy} onClick={() => void checkAgain()}>{t.imageCheckAgain}</Button>
+  </div>;
+
   return <Card className="border-border shadow-none">
     <CardHeader>
       <CardTitle>{t.imageGeneration}</CardTitle>
@@ -160,6 +176,7 @@ export function ToolsPanel({ onOpenProviders }: { onOpenProviders?: () => void }
     </CardHeader>
     <CardContent className="space-y-4">
       {body}
+      {staleMark}
       {error != null && <ErrorLine raw={error} failed={t.toolsChangeFailed} onDismiss={() => setError(null)} />}
       {tools && <div className="border-t border-border pt-3 text-xs text-muted-foreground">
         {fill(t.reviewedCalls, { names: tools.settings.reviewTools.join(", ") })}

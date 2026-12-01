@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { installationFailureText, locales, messages, resolveLocale, withProviderNames } from "./i18n";
+import { installationFailureText, locales, messages, resolveLocale } from "./i18n";
 describe("interface languages", () => {
   it("provides every label in every language", () => {
     for (const locale of Object.keys(locales) as (keyof typeof locales)[]) {
@@ -36,8 +36,5 @@ describe("installationFailureText (#270)", () => {
     expect(installationFailureText(messages.en, { code: "runtime-install-failed", params: { message: "offline" } })).toBe("offline");
     expect(installationFailureText(messages.en, undefined)).toBeNull();
   });
-  it("names Shisa only by the runtime's name, and makes none up before the report", () => {
-    expect(withProviderNames(messages.en, "Shisa").signIn).toBe("Sign in to Shisa");
-    expect(withProviderNames(messages.en, undefined)).toBe(messages.en);
-  });
+
 });

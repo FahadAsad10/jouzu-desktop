@@ -124,20 +124,28 @@ effect (`effectiveChoice`, the rule the tool applies): a saved provider that was
 removed shows the one the tool will use.
 
 Every provider name on this card, in Model providers and in the model picker is
-the runtime's, from `AppView.providers`; product text takes the name as a
-placeholder (`{shisa}`), so no screen writes a provider's name of its own. Model
+the runtime's, from `AppView.providers`; the Shisa account's own copy is the
+exception (below). Model
 providers offers sign-in for any provider the runtime lists with `oauth`, and
 shows the credential's type: "Key saved", "Signed in", or "Key refused" when the
 runtime will not use it.
 
-No screen makes a name up. Until a runtime has reported its providers, Model
-providers and the setup page show one line saying the providers are being
-checked (or, when the runtime answered without a report, that they are
-unavailable, with the reason and **Check again**) instead of any provider, and
-the setup hint that names Shisa waits too. The model picker shows no heading for
-a provider the report does not name, and a turn's footer shows only the model.
-A connection the user wrote in `models.json` is listed by the id they gave it
-until the runtime lists it, so a broken one can still be removed.
+The screens do not follow the report's state one to one; a person is kept
+waiting only by the control that needs the list:
+- The last report stays on screen while the next is checked (the host reads the
+  previous one at start), so nothing flashes on a configuration change.
+- With no report ever (a first run), the Shisa account card, the setup hint and
+  every action that does not need the list work at once; Add connection's picker
+  shows "Loading providers…", or "Providers could not be listed." with **Check
+  again**. The Tools card shows the saved switch, not usable yet, beside a
+  spinner.
+- A failed check while an earlier report is shown only marks **Check again**
+  (the reason in its tooltip).
+- The Shisa account is the product's own: its card and copy say "Shisa", the
+  name the runtime gives its `shisa` provider. The model picker shows no heading
+  for a provider the report does not name, and a turn's footer only the model.
+- A connection the user wrote in `models.json` is listed by the id they gave it
+  until the runtime lists it, so a broken one can still be removed.
 
 ### 6.2 Model picker during a configuration change
 
