@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import type { HostClient } from "./api/host-client";
-import { configFailure, configPending, configureAppView, currentAppView, parseAppView, providerName, receiveAppViewForTest, runConfig, setAppViewForTest, type AppView } from "./app-view";
+import { configFailure, configPending, configureAppView, currentAppView, parseAppView, receiveAppViewForTest, runConfig, setAppViewForTest, type AppView } from "./app-view";
 
-const settings = { schemaVersion: 1, profile: "core", account: { signedIn: false }, customProviders: [] };
+const settings = { schemaVersion: 1, profile: "core", account: { signedIn: false }, credentials: [], customProviders: [], providers: [] };
 const snapshot = (revision: number, config: Partial<AppView["config"]> = {}, value: unknown = settings) => ({
   revision,
   config: { running: null, queued: [], lastResult: {}, ...config },
@@ -12,21 +12,6 @@ const result = (operationId: string, ok: boolean, finishedAt = "2026-11-18T00:00
   ({ operationId, ok, code, params: {}, text: ok ? null : "failed", finishedAt });
 
 describe("app view", () => {
-  it("reads the runtime's provider facts and names a provider by them", () => {
-    const view = parseAppView({ revision: 1, config: {}, providers: { state: "ready", list: [
-      { id: "openai-codex", name: "OpenAI Codex (legacy)", oauth: true, apiKey: false, configured: true, source: "stored", credential: "oauth" },
-      { id: "shisa", name: "Shisa", oauth: true, apiKey: false, configured: true, credential: "refused" },
-      { id: 7 },
-    ] }, tools: { settings: {}, state: "unavailable", reason: "no report" } });
-    expect(view.providers?.list.map(item => item.id)).toEqual(["openai-codex", "shisa"]);
-    expect(view.providers?.list[1].credential).toBe("refused");
-    expect(providerName(view.providers, "openai-codex")).toBe("OpenAI Codex (legacy)");
-    // No name is made up: a provider the report does not list has none.
-    expect(providerName(view.providers, "unknown")).toBeUndefined();
-    expect(providerName(undefined, "shisa")).toBeUndefined();
-    expect(view.tools).toMatchObject({ state: "unavailable", reason: "no report" });
-  });
-
   it("reads which providers refused their stored sign-in, and nothing else", () => {
     const view = parseAppView({ revision: 1, config: {}, settings: null, providerAuth: { shisa: { refusedAt: "t", text: "401 Unauthorized" }, broken: "x" } });
     expect(view.providerAuth).toEqual({ shisa: { refusedAt: "t", text: "401 Unauthorized" } });

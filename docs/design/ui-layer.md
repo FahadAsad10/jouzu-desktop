@@ -119,33 +119,20 @@ exactly one state:
 
 Providers nobody added are never listed. A saved switch that is on while
 nothing can make images shows off; the saved choice is kept and applies again
-when a provider can. The provider, model and size shown are the choice in
-effect (`effectiveChoice`, the rule the tool applies): a saved provider that was
-removed shows the one the tool will use.
+when a provider can.
 
-Every provider name on this card, in Model providers and in the model picker is
-the runtime's, from `AppView.providers`; the Shisa account's own copy is the
-exception (below). Model
-providers offers sign-in for any provider the runtime lists with `oauth`, and
-shows the credential's type: "Key saved", "Signed in", or "Key refused" when the
-runtime will not use it.
+The provider is the first level. Nothing is chosen for the user: with no
+provider chosen the card shows only the provider list ("Choose a provider"), and
+the model, size and images per call appear once one is chosen. The tool does
+the same (`effectiveChoice`): with no provider chosen, or the chosen one no
+longer added, it is not offered in a turn. Before the report is loaded the card
+shows the saved switch, which cannot be used yet.
 
-The screens do not follow the report's state one to one; a person is kept
-waiting only by the control that needs the list:
-- The last report stays on screen while the next is checked (the host reads the
-  previous one at start), so nothing flashes on a configuration change.
-- With no report ever (a first run), the Shisa account card, the setup hint and
-  every action that does not need the list work at once; Add connection's picker
-  shows "Loading providers…", or "Providers could not be listed." with **Check
-  again**. The Tools card shows the saved switch, not usable yet, beside a
-  spinner.
-- A failed check while an earlier report is shown only marks **Check again**
-  (the reason in its tooltip).
-- The Shisa account is the product's own: its card and copy say "Shisa", the
-  name the runtime gives its `shisa` provider. The model picker shows no heading
-  for a provider the report does not name, and a turn's footer only the model.
-- A connection the user wrote in `models.json` is listed by the id they gave it
-  until the runtime lists it, so a broken one can still be removed.
+A provider has one name on this card, in Model providers and in the model
+picker: the one Model providers lists (`setup.providers`), "Shisa.AI" for the
+Shisa account. Model providers offers sign-in for any provider listed with
+`oauth`, and a stored sign-in reads "Signed in", not "Key saved" (#286). Until
+the settings are loaded, its service picker cannot be opened.
 
 ### 6.2 Model picker during a configuration change
 

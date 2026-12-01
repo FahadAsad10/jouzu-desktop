@@ -13,16 +13,16 @@
 //! change raises it (`forget`), and AppView publishes it with each answer, so a
 //! client knows whether what it shows is for the current configuration.
 //!
-//! The provider report (`agent/jouzu-desktop/providers.json`) is the runtime's
-//! answer about providers: which exist, their names, sign-in and key support,
-//! whether each is added and with what credential, and which can make images.
-//! Desktop's extension writes it inside the first runtime of a generation, in
+//! The image report (`agent/jouzu-desktop/providers.json`) is the runtime's
+//! answer about images: which added providers can make them, their models and
+//! sizes. It is for Settings → Tools only; the provider list and names come from
+//! the configuration program. Desktop's extension writes it inside the first runtime of a generation, in
 //! `session_start`, and announces it with the documented extension status
 //! channel (`setStatus("jouzu-desktop-providers", "<token> …")`); the host reads
 //! it then. The token is the generation the host passed when it started that
 //! runtime (`report_token`); it also names this host process, so a report left
 //! from an earlier start is never taken for a new one. A runtime that answered
-//! without announcing one in time is a definite answer too: the facts are
+//! without announcing one in time is a definite answer too: the image tool is
 //! unavailable, with the reason (`missing`).
 
 use std::{
@@ -58,7 +58,7 @@ pub struct KnownModels {
     generation: AtomicU64,
     /// Names this host process in the report's token.
     boot: u64,
-    /// Where the extension writes the provider report.
+    /// Where the extension writes the image report.
     report_path: OnceLock<PathBuf>,
     /// Runs after an answer for the current generation changed what is known.
     listener: OnceLock<Box<dyn Fn() + Send + Sync>>,
@@ -93,28 +93,9 @@ impl KnownModels {
         }
     }
 
-    /// Set once when the host starts: the runtime home's agent folder. The
-    /// report a runtime wrote before this host started is the last known one:
-    /// it is shown from the first frame, `checking` until a runtime of this
-    /// host start announces its own, so a person is not kept waiting for facts
-    /// that rarely change.
+    /// Set once when the host starts: the runtime home's agent folder.
     pub fn read_reports_in(&self, agent_dir: PathBuf) {
-        let path = agent_dir.join("jouzu-desktop").join("providers.json");
-        let last = std::fs::read_to_string(&path)
-            .ok()
-            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
-            .filter(|report| {
-                report.get("schema").and_then(Value::as_u64) == Some(REPORT_SCHEMA)
-                    && report.get("providers").is_some_and(Value::is_array)
-                    && report.pointer("/image/providers").is_some_and(Value::is_array)
-            });
-        if let Some(report) = last {
-            let mut held = self.report_lock();
-            if held.report.is_none() {
-                held.report = Some(report);
-            }
-        }
-        let _ = self.report_path.set(path);
+        let _ = self.report_path.set(agent_dir.join("jouzu-desktop").join("providers.json"));
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Known> {
@@ -226,7 +207,7 @@ impl KnownModels {
     }
 
     /// A runtime of `generation` answered and announced no report in time:
-    /// the provider facts are unavailable, with `reason`. A later announcement
+    /// the image tool is unavailable, with `reason`. A later announcement
     /// still replaces this.
     pub fn missing(&self, generation: u64, reason: &str) {
         if generation != self.generation() || self.fresh() {
@@ -265,20 +246,6 @@ impl KnownModels {
         }
     }
 
-    /// The providers block of AppView: every provider the runtime has, with its
-    /// facts. The last list stays for reference while the next is checked.
-    pub fn providers_view(&self) -> Value {
-        let (state, reason) = self.report_state();
-        let held = self.report_lock();
-        let list = held
-            .report
-            .as_ref()
-            .and_then(|report| report.get("providers"))
-            .cloned()
-            .unwrap_or_else(|| json!([]));
-        json!({ "state": state, "reason": reason, "list": list })
-    }
-
     /// The report part of AppView's tools block: the image offer, and the
     /// state of the report it comes from. The last offer stays for reference.
     pub fn image_view(&self) -> (Value, &'static str, Option<String>) {
@@ -313,13 +280,10 @@ impl KnownModels {
     }
 }
 
-/// The status key Desktop's extension announces its provider report under.
-/// The provider report schema this host reads (`report.mjs` `SCHEMA`).
-const REPORT_SCHEMA: u64 = 2;
-
+/// The status key Desktop's extension announces its image report under.
 pub const REPORT_STATUS_KEY: &str = "jouzu-desktop-providers";
 
-/// The text of a provider report announcement, when `record` is one: an
+/// The text of a image report announcement, when `record` is one: an
 /// `extension_ui_request` `setStatus` under `REPORT_STATUS_KEY`.
 pub fn announcement(record: &Value) -> Option<&str> {
     if record.get("type").and_then(Value::as_str) != Some("extension_ui_request")
@@ -389,9 +353,8 @@ mod tests {
         std::fs::write(
             folder.join("jouzu-desktop/providers.json"),
             json!({
-                "schema": 2,
+                "schema": 3,
                 "generation": generation,
-                "providers": [{ "id": "shisa", "name": "Shisa", "configured": true, "credential": "oauth" }],
                 "image": { "usable": true, "providers": [] }
             })
             .to_string(),
@@ -400,55 +363,29 @@ mod tests {
     }
 
     #[test]
-    fn the_report_of_an_earlier_host_start_is_shown_until_a_new_one_arrives() {
-        let folder = tempfile::tempdir().unwrap();
-        write_report(folder.path(), "0000000000000000-3");
-        let known = KnownModels::new();
-        known.read_reports_in(folder.path().to_path_buf());
-        // Shown from the first frame, still being checked.
-        let view = known.providers_view();
-        assert_eq!(view["state"], "checking");
-        assert_eq!(view["list"][0]["name"], "Shisa");
-        assert_eq!(known.image_view().0["usable"], true);
-        let token = known.report_token(known.generation());
-        write_report(folder.path(), &token);
-        known.announced(&format!("{token} t"));
-        assert_eq!(known.providers_view()["state"], "ready");
-        // Another schema is not read.
-        let other = tempfile::tempdir().unwrap();
-        std::fs::create_dir_all(other.path().join("jouzu-desktop")).unwrap();
-        std::fs::write(other.path().join("jouzu-desktop/providers.json"), json!({ "schema": 1, "providers": [], "image": { "providers": [] } }).to_string()).unwrap();
-        let fresh = KnownModels::new();
-        fresh.read_reports_in(other.path().to_path_buf());
-        assert_eq!(fresh.providers_view()["list"], json!([]));
-    }
-
-    #[test]
     fn a_report_is_read_when_announced_for_the_current_generation() {
         let folder = tempfile::tempdir().unwrap();
         let known = KnownModels::new();
         known.read_reports_in(folder.path().to_path_buf());
-        assert_eq!(known.providers_view()["state"], "checking");
         assert_eq!(known.image_view().1, "checking");
         let token = known.report_token(known.generation());
         // A report from an earlier host start is not taken, even when announced.
         write_report(folder.path(), "0000000000000000-0");
         known.announced("0000000000000000-0 t");
-        assert_eq!(known.providers_view()["state"], "checking");
+        assert_eq!(known.image_view().1, "checking");
         // The file is read only on an announcement for the current generation.
         write_report(folder.path(), &token);
         known.announced("ffffffffffffffff-9 t");
-        assert_eq!(known.providers_view()["state"], "checking");
+        assert_eq!(known.image_view().1, "checking");
         known.announced(&format!("{token} 2026-12-01T00:00:00Z"));
-        let view = known.providers_view();
-        assert_eq!(view["state"], "ready");
-        assert_eq!(view["list"][0]["name"], "Shisa");
-        assert_eq!(known.image_view().1, "ready");
-        // A configuration change: checking again, the old list kept for reference.
+        let (image, state, _) = known.image_view();
+        assert_eq!(state, "ready");
+        assert_eq!(image["usable"], true);
+        // A configuration change: checking again, the old offer kept for reference.
         known.forget();
-        let view = known.providers_view();
-        assert_eq!(view["state"], "checking");
-        assert_eq!(view["list"][0]["id"], "shisa");
+        let (image, state, _) = known.image_view();
+        assert_eq!(state, "checking");
+        assert_eq!(image["usable"], true);
         assert_ne!(known.report_token(known.generation()), token);
     }
 
@@ -461,21 +398,18 @@ mod tests {
         // An older generation's runtime says nothing about this one.
         known.forget();
         known.missing(generation, "late");
-        assert_eq!(known.providers_view()["state"], "checking");
+        assert_eq!(known.image_view().1, "checking");
         let generation = known.generation();
-        known.missing(generation, "The provider report was not announced.");
-        let view = known.providers_view();
-        assert_eq!(view["state"], "unavailable");
-        assert_eq!(view["reason"], "The provider report was not announced.");
+        known.missing(generation, "The image report was not announced.");
         let (_, state, reason) = known.image_view();
         assert_eq!(state, "unavailable");
-        assert!(reason.is_some());
+        assert_eq!(reason.as_deref(), Some("The image report was not announced."));
         // A late announcement replaces it.
         write_report(folder.path(), &known.report_token(generation));
         known.announced(&known.report_token(generation));
-        assert_eq!(known.providers_view()["state"], "ready");
+        assert_eq!(known.image_view().1, "ready");
         // And a report already there is not taken back.
         known.missing(generation, "again");
-        assert_eq!(known.providers_view()["state"], "ready");
+        assert_eq!(known.image_view().1, "ready");
     }
 }

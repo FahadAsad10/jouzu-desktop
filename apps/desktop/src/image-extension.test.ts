@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import extension, { GENERATION_ENV, STATUS_KEY, TOOL, ensureReport, resolve, settings } from "../../../packaging/desktop/extensions/jouzu-image/index.js";
 import { effectiveChoice } from "../../../packaging/desktop/extensions/jouzu-image/choice.mjs";
-import { isNewer, readReport } from "../../../packaging/desktop/extensions/jouzu-image/report.mjs";
+import { isNewer, providerFacts, readReport } from "../../../packaging/desktop/extensions/jouzu-image/report.mjs";
 import codex from "../../../packaging/desktop/extensions/jouzu-image/providers/codex.mjs";
 
 function png(width, height, payload = "x") {
@@ -120,15 +120,19 @@ afterEach(() => {
 });
 
 describe("the report", () => {
-  it("gives every provider the runtime has, with the runtime's names, sign-in support and credential", async () => {
-    agent();
-    const report = await refresh(registry({ codex: true, openrouter: true }));
-    const byId = Object.fromEntries(report.providers.map(entry => [entry.id, entry]));
+  it("reads every provider the runtime has, with its sign-in support and credential, to decide the image entries", async () => {
+    const byId = Object.fromEntries((await providerFacts(registry({ codex: true, openrouter: true }))).map(entry => [entry.id, entry]));
     expect(Object.keys(byId).sort()).toEqual(["openai", "openai-codex", "openrouter", "shisa"]);
     expect(byId["openai-codex"]).toMatchObject({ name: "OpenAI Codex (legacy)", oauth: true, apiKey: false, configured: true, source: "stored", credential: "oauth" });
     expect(byId.openrouter).toMatchObject({ name: "OpenRouter", configured: true, credential: "api_key" });
     expect(byId.openai).toMatchObject({ name: "OpenAI", oauth: true, oauthName: "OpenAI (ChatGPT subscription)", apiKey: true, configured: false, credential: null });
     expect(byId.shisa).toMatchObject({ name: "Shisa", configured: false, credential: null });
+  });
+
+  it("is an image report only: the provider list stays with the configuration program", async () => {
+    agent();
+    const report = await refresh(registry({ shisa: true, codex: true }));
+    expect(Object.keys(report).sort()).toEqual(["computedAt", "generation", "image", "schema"]);
   });
 
   it("offers images only from added providers: Shisa only, Codex only, neither, both", async () => {
@@ -157,7 +161,7 @@ describe("the report", () => {
   it("does not offer images from the OpenAI sign-in: the runtime gives it no image capability", async () => {
     agent();
     const report = await refresh(registry({ openai: true }));
-    expect(report.providers.find(entry => entry.id === "openai")).toMatchObject({ configured: true, credential: "oauth" });
+    expect((await providerFacts(registry({ openai: true }))).find(entry => entry.id === "openai")).toMatchObject({ configured: true, credential: "oauth" });
     expect(report.image.providers).toEqual([]);
   });
 
@@ -171,7 +175,7 @@ describe("the report", () => {
   it("keeps an added provider whose saved key the runtime will not use, as refused (#289)", async () => {
     agent();
     const report = await refresh(registry({ shisaKey: true }));
-    expect(report.providers.find(entry => entry.id === "shisa")).toMatchObject({ configured: true, credential: "refused" });
+    expect((await providerFacts(registry({ shisaKey: true }))).find(entry => entry.id === "shisa")).toMatchObject({ configured: true, credential: "refused" });
     expect(report.image.usable).toBe(false);
     expect(report.image.providers).toEqual([expect.objectContaining({ id: "shisa", label: "Shisa", usable: false, code: "sign-in-refused" })]);
   });
@@ -259,7 +263,7 @@ describe("the report", () => {
 
 describe("when the tool is in a turn", () => {
   it("is registered inactive, then added only when the chosen provider can make images", async () => {
-    agent();
+    agent({ image: { provider: "shisa" } });
     const { tool, active, run } = load();
     expect(tool.defaultActive).toBe(false);
     await run("before_agent_start", {});
@@ -269,8 +273,16 @@ describe("when the tool is in a turn", () => {
     expect(active()).toContain(TOOL);
   });
 
+  it("is not added while no provider is chosen: nothing is chosen for the user", async () => {
+    agent();
+    const { active, run } = load();
+    await refresh(registry({ shisa: true }));
+    await run("before_agent_start", {});
+    expect(active()).not.toContain(TOOL);
+  });
+
   it("goes away on the next turn when the switch is turned off", async () => {
-    agent({ image: { enabled: true } });
+    agent({ image: { enabled: true, provider: "shisa" } });
     const { active, run } = load();
     await refresh(registry({ shisa: true }));
     await run("before_agent_start", {});
@@ -436,17 +448,20 @@ describe("settings", () => {
     expect((await settings()).image).toEqual({ enabled: false, provider: "", model: "", size: "1K", maxImages: 3 });
   });
 
-  it("uses the report's default provider when none is chosen", async () => {
+  it("uses no provider until one is chosen, and the chosen one after", async () => {
     agent();
     const report = await refresh(registry({ codex: true }));
+    const none = await settings();
+    expect(() => resolve(none, report)).toThrow("No image provider is chosen in Settings → Tools.");
+    agent({ image: { provider: "openai-codex" } });
     expect(resolve(await settings(), report)).toMatchObject({ provider: "openai-codex", model: "gpt-image-2", size: "1K", count: 1 });
   });
 
-  it("uses the provider in effect when the saved one was removed, as the Tools card shows it", async () => {
+  it("does not switch to another provider when the saved one was removed, as the Tools card shows it", async () => {
     agent({ image: { provider: "shisa", model: "gemini-3.1-flash-image" } });
     const report = await refresh(registry({ codex: true }));
     const current = await settings();
-    expect(effectiveChoice(current.image, report.image)).toMatchObject({ provider: { id: "openai-codex" }, model: { id: "gpt-image-2" }, size: "1K", savedMissing: true });
-    expect(resolve(current, report)).toMatchObject({ provider: "openai-codex", model: "gpt-image-2", label: "OpenAI Codex (legacy)" });
+    expect(effectiveChoice(current.image, report.image)).toMatchObject({ provider: undefined, model: undefined, size: null, savedMissing: true });
+    expect(() => resolve(current, report)).toThrow("No image provider is chosen");
   });
 });

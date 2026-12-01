@@ -1539,7 +1539,7 @@ fn read_json_file(path: &Path) -> Value {
 }
 
 /// The tools block of AppView: the user's choices (`tools.json`, the host's),
-/// the image part of the provider report for this configuration, and its state
+/// the image report for this configuration, and its state
 /// (`checking`, `ready`, or `unavailable` with the reason).
 pub fn tools_view(sessions: &SessionManager) -> Value {
     let settings = read_tools_settings(&read_json_file(&tools_path(sessions)));
@@ -1568,7 +1568,6 @@ pub fn app_parts(sessions: &SessionManager) -> serde_json::Map<String, Value> {
     let known = sessions.known_models();
     parts.insert("configGeneration".into(), json!(known.generation()));
     parts.insert("models".into(), known.models_view());
-    parts.insert("providers".into(), known.providers_view());
     parts.insert("tools".into(), tools_view(sessions));
     parts
 }
@@ -4858,19 +4857,17 @@ mod session_tests {
         }
         assert_eq!(published.first(), Some(&(json!("updating"), json!("checking"))), "{published:?}");
         assert_eq!(published.last(), Some(&(json!("ready"), json!("ready"))), "{published:?}");
-        // The providers came with the report, and nothing was sent as a prompt for it (#288).
-        assert_eq!(after["providers"]["state"], "ready", "{after}");
-        assert_eq!(after["providers"]["list"][0]["name"], "Fixture", "{after}");
+        // Nothing was sent as a prompt for the report (#288).
         let asked = std::fs::read_to_string(prompts.path()).unwrap();
         assert!(asked.trim().is_empty(), "{asked}");
         pool.stop();
         manager.stop_all();
     }
 
-    /// A runtime without Desktop's extension announces no report: the provider
-    /// facts are unavailable, with the reason, instead of staying "checking".
+    /// A runtime without Desktop's extension announces no report: the image
+    /// tool is unavailable, with the reason, instead of staying "checking".
     #[tokio::test]
-    async fn a_runtime_without_the_extension_makes_the_providers_unavailable() {
+    async fn a_runtime_without_the_extension_makes_the_image_tool_unavailable() {
         let prompts = tempfile::NamedTempFile::new().unwrap();
         let log = prompts.path().to_string_lossy().into_owned();
         let (manager, _home, _workspace) =
@@ -4880,10 +4877,10 @@ mod session_tests {
         let control = Arc::new(control::ControlManager::new(&home, &home, None, &home.join("data"), Some(hub.clone())).expect("control manager"));
         connect_app_view(&control, &manager);
         let pool = manager.enable_warm_runtime().expect("warm pool");
-        wait_until(|| control.view()["providers"]["state"] == "unavailable").await;
+        wait_until(|| control.view()["tools"]["state"] == "unavailable").await;
         let view = control.view();
-        assert_eq!(view["tools"]["state"], "unavailable", "{view}");
-        assert!(view["providers"]["reason"].as_str().is_some_and(|reason| !reason.is_empty()), "{view}");
+        assert!(view.get("providers").is_none(), "{view}");
+        assert!(view["tools"]["reason"].as_str().is_some_and(|reason| !reason.is_empty()), "{view}");
         let asked = std::fs::read_to_string(prompts.path()).unwrap();
         assert!(asked.trim().is_empty(), "{asked}");
         pool.stop();

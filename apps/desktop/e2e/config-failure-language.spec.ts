@@ -8,9 +8,9 @@ import { UI_BASE, stubHostControl, emptyControlState } from './host-control';
 const adapterText = 'Models could not be refreshed. Sign in to Shisa.AI again or add a provider key.';
 
 for (const [locale, expected] of [
-  ['en', 'The models were not refreshed. Sign in to Shisa again or add a provider key.'],
-  ['ja', 'モデルは更新されませんでした。Shisa に再度サインインするか、プロバイダーのキーを追加してください。'],
-  ['zh-Hans', '模型未刷新。请重新登录 Shisa，或添加提供方密钥。'],
+  ['en', 'The models were not refreshed. Sign in to Shisa.AI again or add a provider key.'],
+  ['ja', 'モデルは更新されませんでした。Shisa.AI に再度サインインするか、プロバイダーのキーを追加してください。'],
+  ['zh-Hans', '模型未刷新。请重新登录 Shisa.AI，或添加提供方密钥。'],
 ] as const) {
   test(`a failed model refresh is worded in ${locale}`, async ({ page }) => {
     await page.addInitScript(value => localStorage.setItem('jouzu.ui.language', value), locale);

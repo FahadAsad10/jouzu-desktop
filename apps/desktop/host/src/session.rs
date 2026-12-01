@@ -291,7 +291,7 @@ impl SessionConfig {
         set("PI_SKIP_VERSION_CHECK", OsString::from("1"));
         set("JOUZU_TEXTGUARD_DESKTOP", OsString::from("1"));
         // The configuration generation this runtime starts under: Desktop's
-        // extension stamps its provider report with it.
+        // extension stamps its image report with it.
         set(
             "JOUZU_DESKTOP_CONFIG_GENERATION",
             OsString::from(self.known.report_token(self.known.generation())),
@@ -3315,7 +3315,7 @@ impl Session {
                 self.publish("session.notice", notice);
             }
             "setStatus" => {
-                // The provider report's announcement is for the host, not a status line.
+                // The image report's announcement is for the host, not a status line.
                 if let Some(text) = crate::known_models::announcement(value) {
                     self.config.known.announced(text);
                     return;

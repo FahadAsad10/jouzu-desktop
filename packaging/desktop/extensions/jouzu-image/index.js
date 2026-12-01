@@ -1,11 +1,11 @@
-// Jouzu Desktop's provider report and image generation tool. Installed into
+// Jouzu Desktop's image report and image generation tool. Installed into
 // the agent's extension folder by the desktop; it is not part of the runtime and
 // uses only pi's public extension API.
 //
 // Owners:
-// - Every provider fact (which providers exist, their names, sign-in and key
-//   support, whether one is added, the credential's type) is the runtime's,
-//   read through `ctx.modelRegistry` and written as the report (report.mjs).
+// - Whether a provider is added, and the credential's type, are the runtime's,
+//   read through `ctx.modelRegistry` to decide the image entries (report.mjs).
+//   The provider list and names shown elsewhere are not this extension's.
 // - Credentials are the runtime's: each image adapter asks `getProviderAuth(id)`,
 //   the path chat uses. This tool never reads, refreshes or stores one.
 // - Which providers can make images is the adapters' answer, in the report too.
@@ -90,7 +90,7 @@ export function resolve(current, report, input = {}) {
   if (!offer) throw coded("other", "Image providers are not known yet.");
   const choice = effectiveChoice(image, offer);
   const entry = input.provider ? offer.providers.find(provider => provider.id === input.provider) : choice.provider;
-  if (!entry) throw coded("other", input.provider ? `${input.provider} is not added as an image provider.` : "No image provider can make images.");
+  if (!entry) throw coded("other", input.provider ? `${input.provider} is not added as an image provider.` : "No image provider is chosen in Settings → Tools.");
   if (!entry.usable) throw coded(entry.code ?? "other", `${entry.label}: ${entry.reason ?? "cannot make images now."}`);
   const inEffect = entry === choice.provider;
   const modelId = input.model || (inEffect ? choice.model?.id : entry.models[0]?.id);
@@ -271,7 +271,7 @@ export default function jouzuImage(pi) {
       properties: {
         prompt: { type: "string", description: "What to draw." },
         count: { type: "integer", minimum: 1, description: "How many images; defaults to 1, capped by Settings → Tools." },
-        provider: { type: "string", description: "Optional image provider id; defaults to Settings → Tools." },
+        provider: { type: "string", description: "Optional image provider id; defaults to the one chosen in Settings → Tools." },
         model: { type: "string", description: "Optional model; defaults to Settings → Tools or the provider's first model." },
         size: { type: "string", enum: SIZES, description: "Optional size, for models that take one." },
       },

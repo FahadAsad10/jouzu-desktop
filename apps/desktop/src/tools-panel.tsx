@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { CircleAlert, Loader2 } from "lucide-react";
+import { CircleAlert } from "lucide-react";
+import { providerLabel } from "./provider-label";
 import { useApi } from "./api/context";
 import { useAppView, type ImageProvider, type ImageSettings, type ToolsView } from "./app-view";
 import { Button } from "./components/ui/button";
@@ -42,9 +43,9 @@ export function imageCardState(tools: ToolsView | undefined): ImageCardState {
   return tools.report.usable ? "usable" : "none-usable";
 }
 
-function Why({ t, provider }: { t: ChatText; provider: ImageProvider }) {
+function Why({ t, provider, name }: { t: ChatText; provider: ImageProvider; name: string }) {
   return <span>
-    {provider.label}: {imageWhy(t, provider.code)}
+    {name}: {imageWhy(t, provider.code)}
     {(provider.reason || provider.detail) && <details className="mt-0.5 text-[11px]"><summary className="cursor-pointer">{t.details}</summary>{[provider.reason, provider.detail].filter(Boolean).join("\n")}</details>}
   </span>;
 }
@@ -57,7 +58,11 @@ function Why({ t, provider }: { t: ChatText; provider: ImageProvider }) {
 export function ToolsPanel({ onOpenProviders }: { onOpenProviders?: () => void }) {
   const t = useChatText();
   const api = useApi();
-  const tools = useAppView()?.tools;
+  const view = useAppView();
+  const tools = view?.tools;
+  // A provider is named as Model providers names it (#286); one Model providers
+  // does not list keeps the runtime's name from the report.
+  const nameOf = (id: string) => providerLabel(id, [...(view?.settings?.providers ?? []), ...(tools?.report?.providers ?? []).map(entry => ({ id: entry.id, name: entry.label }))]);
   const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
@@ -80,10 +85,10 @@ export function ToolsPanel({ onOpenProviders }: { onOpenProviders?: () => void }
       <Button type="button" variant="outline" className="h-8 px-3 text-xs" disabled={busy} onClick={() => void checkAgain()}>{t.imageCheckAgain}</Button>
     </div>;
   } else if (state === "checking" || !tools?.report) {
-    // Nothing known yet (a first run): the saved switch, not usable yet, and a spinner beside it.
+    // Not loaded yet: the saved switch, which cannot be used until the report arrives.
     body = <div data-image-state="checking" className="flex items-center justify-between gap-4">
       <Label htmlFor="image-enabled">{t.enableImageGeneration}</Label>
-      <span className="flex items-center gap-2"><Loader2 role="status" aria-label={t.imageChecking} className="size-4 animate-spin text-muted-foreground" /><Switch id="image-enabled" aria-label={t.enableImageGeneration} checked={tools?.settings.image.enabled ?? false} disabled /></span>
+      <Switch id="image-enabled" aria-label={t.enableImageGeneration} checked={tools?.settings.image.enabled ?? false} disabled />
     </div>;
   } else if (state === "none-added") {
     body = <div data-image-state="none-added" className="space-y-3">
@@ -102,7 +107,7 @@ export function ToolsPanel({ onOpenProviders }: { onOpenProviders?: () => void }
       </div>
       <p className="text-sm text-muted-foreground">{t.imageNoneUsable}</p>
       <ul className="space-y-1 text-xs text-muted-foreground">
-        {tools.report.providers.map(provider => <li key={provider.id}><Why t={t} provider={provider} /></li>)}
+        {tools.report.providers.map(provider => <li key={provider.id}><Why t={t} provider={provider} name={nameOf(provider.id)} /></li>)}
       </ul>
       <div className="flex flex-wrap gap-2">
         {openProviders}
@@ -112,7 +117,9 @@ export function ToolsPanel({ onOpenProviders }: { onOpenProviders?: () => void }
   } else {
     const image = tools.settings.image;
     const providers = tools.report.providers;
-    // The same rule the tool applies when a call names nothing.
+    // The same rule the tool applies when a call names nothing. The provider is
+    // the first level: nothing is chosen for the user, and its models, sizes and
+    // images per call show only once one is chosen.
     const { provider, model, size } = effectiveChoice(image, tools.report);
     const usable = providers.filter(entry => entry.usable);
     const sizes = model?.sizes ?? [];
@@ -128,10 +135,11 @@ export function ToolsPanel({ onOpenProviders }: { onOpenProviders?: () => void }
             if (next) void save({ provider: next.id, model: next.models[0]?.id ?? "" });
           }}>
             {/* The chosen provider stays listed while it cannot make images, so its reason has a place. */}
-            {provider && !provider.usable && <option value={provider.id}>{provider.label}</option>}
-            {usable.map(entry => <option key={entry.id} value={entry.id}>{entry.label}</option>)}
+            {!provider && <option value="" disabled>{t.chooseImageProvider}</option>}
+            {provider && !provider.usable && <option value={provider.id}>{nameOf(provider.id)}</option>}
+            {usable.map(entry => <option key={entry.id} value={entry.id}>{nameOf(entry.id)}</option>)}
           </select>
-          {provider && !provider.usable && <span role="alert" className="mt-1 block text-xs text-destructive"><Why t={t} provider={provider} /></span>}
+          {provider && !provider.usable && <span role="alert" className="mt-1 block text-xs text-destructive"><Why t={t} provider={provider} name={nameOf(provider.id)} /></span>}
         </label>
         {provider?.usable && <label className="text-sm"><span className="text-muted-foreground">{t.imageModel}</span>
           <select aria-label={t.imageModel} className={select} value={model?.id ?? ""} disabled={busy} onChange={event => {
@@ -149,11 +157,11 @@ export function ToolsPanel({ onOpenProviders }: { onOpenProviders?: () => void }
             {sizes.map(size => <option key={size} value={size}>{size}</option>)}
           </select>
         </label>}
-        <label className="text-sm"><span className="text-muted-foreground">{t.imagesPerCall}</span>
+        {provider?.usable && <label className="text-sm"><span className="text-muted-foreground">{t.imagesPerCall}</span>
           <select aria-label={t.imagesPerCall} className={select} value={image.maxImages} disabled={busy} onChange={event => void save({ maxImages: Number(event.target.value) })}>
             {MAX_IMAGES.map(max => <option key={max} value={max}>{max}</option>)}
           </select>
-        </label>
+        </label>}
       </div>}
       {provider && !provider.usable && FIXED_IN_PROVIDERS.includes(provider.code ?? "") && <div className="flex flex-wrap gap-2">
         {openProviders}

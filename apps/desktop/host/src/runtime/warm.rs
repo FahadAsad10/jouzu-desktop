@@ -46,7 +46,7 @@ use super::{process, RuntimeEvent, RuntimeSupervisor, SpawnSpec};
 
 /// How long a warm runtime may take to answer its first request.
 const READY_TIMEOUT: Duration = Duration::from_secs(300);
-/// How long after a runtime answered its provider report may still come.
+/// How long after a runtime answered its image report may still come.
 const REPORT_GRACE: Duration = if cfg!(test) { Duration::from_secs(2) } else { Duration::from_secs(60) };
 const REPORT_MISSING: &str = "The runtime started without reporting its providers: Jouzu Desktop's extension did not load.";
 /// Failed warm-ups are retried this many times in a row, then the pool stops
@@ -561,7 +561,7 @@ impl WarmPool {
                         // A blank runtime's model is what a new conversation
                         // starts on; its list is what every runtime offers.
                         known.remember_start_model(configured, state.get("model"));
-                        // The provider report is announced by Desktop's extension
+                        // The image report is announced by Desktop's extension
                         // (`known_models::announcement`); a runtime that answered
                         // and announced none in time has no extension to do so.
                         {

@@ -1,22 +1,22 @@
-// The provider report: the runtime's facts about every provider, and which of
-// the added ones can make images now. Jouzu Desktop reads nothing about
-// providers from anywhere else (Model providers, the model picker and the Tools
-// card all show this file), so a provider has one name and one state.
+// The image report: which of the providers the user added can make images now,
+// their models and sizes, and the defaults. It is for Settings → Tools and this
+// extension only. The provider list, names and sign-in state everywhere else
+// come from the configuration program (`setup.providers`, `credentials`).
 //
 // agent/jouzu-desktop/providers.json
 //   { schema, generation, computedAt,
-//     providers: [{ id, name, oauth, oauthName?, apiKey, configured, source?, credential }],
 //     image: { usable, defaults: { provider, model, size, maxImages },
 //              providers: [{ id, label, usable, code?, reason?, detail?, models: [{ id, sizes }] }] } }
 //
-// Owners: every provider fact is the runtime's, read through the registry pi
-// gives extensions (`ctx.modelRegistry`); which providers can make images, their
-// models and sizes are the image adapters' (providers/*.mjs). `generation` is the
-// host's configuration generation the runtime was started under: the report is
-// computed once per generation, and a write-back after a refused generation
-// holds for that generation only.
+// Owners: whether a provider is added, and its credential, are the runtime's,
+// read through the registry pi gives extensions (`ctx.modelRegistry`); which
+// providers can make images, their models and sizes are the image adapters'
+// (providers/*.mjs). `generation` is the host's configuration generation the
+// runtime was started under: the report is computed once per generation, and a
+// write-back after a refused generation holds for that generation only.
 //
-// `credential` is what the runtime holds for an added provider: "oauth" or
+// `providerFacts` is read only to decide the image entries, and is not written.
+// Its `credential` is what the runtime holds for an added provider: "oauth" or
 // "api_key", "saved" when the type cannot be told, "refused" when the runtime
 // has one but will not use it (a saved key for a sign-in-only provider, #289),
 // null when nothing is added.
@@ -24,7 +24,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { codeOf } from "./providers/errors.mjs";
 
-export const SCHEMA = 2;
+export const SCHEMA = 3;
 export const DEFAULT_SIZE = "1K";
 export const DEFAULT_MAX_IMAGES = 3;
 /** Refusals that hold until the sign-in, the credit or the plan changes. */
@@ -52,7 +52,7 @@ export function isNewer(a, b) {
 export async function readReport(agentDir) {
   try {
     const value = JSON.parse(await readFile(reportPath(agentDir), "utf8"));
-    return value?.schema === SCHEMA && Array.isArray(value.providers) && value.image && Array.isArray(value.image.providers) ? value : null;
+    return value?.schema === SCHEMA && value.image && Array.isArray(value.image.providers) ? value : null;
   } catch {
     return null;
   }
@@ -85,8 +85,8 @@ async function credentialOf(registry, provider, models) {
 }
 
 /**
- * Every provider the runtime has: the providers of its models and the ones
- * extensions registered. A provider with no model at all is not listed:
+ * Every provider the runtime has, as far as the image entries need it: the
+ * providers of its models and the ones extensions registered. A provider with no model at all is not listed:
  * nothing could use it.
  */
 export async function providerFacts(registry) {
@@ -164,13 +164,11 @@ export async function imageOffer(registry, adapters, facts) {
 }
 
 export async function computeReport(registry, adapters, { generation } = {}) {
-  const providers = await providerFacts(registry);
   return {
     schema: SCHEMA,
     generation: generation ?? null,
     computedAt: new Date().toISOString(),
-    providers,
-    image: await imageOffer(registry, adapters, providers),
+    image: await imageOffer(registry, adapters, await providerFacts(registry)),
   };
 }
 

@@ -36,5 +36,4 @@ describe("installationFailureText (#270)", () => {
     expect(installationFailureText(messages.en, { code: "runtime-install-failed", params: { message: "offline" } })).toBe("offline");
     expect(installationFailureText(messages.en, undefined)).toBeNull();
   });
-
 });

@@ -29,8 +29,8 @@ test("settings works through the real host", async ({ page }) => {
   await expect(dialog).toBeVisible();
   await expect(dialog.getByRole("tab", { name: "Model providers", exact: true })).toBeVisible();
 
-  // Control status arrives from the host on open; the Shisa account card proves it parsed.
-  await expect(dialog.getByRole("button", { name: /^Sign in to /u }).first()).toBeVisible();
+  // Control status arrives from the host on open; the Shisa.AI card proves it parsed.
+  await expect(dialog.getByText("Shisa.AI", { exact: true }).first()).toBeVisible();
 
   // The same configuration queue the UI uses: a request is accepted at once, the
   // result arrives in the app snapshot, and nothing is refused because another
