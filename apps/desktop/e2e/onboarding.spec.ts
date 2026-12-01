@@ -18,7 +18,7 @@ async function openSetup(page:Page, initial:{profile?:string|null;modelReady?:bo
   };
  });
  const s={profile:initial.profile ?? null,modelReady:initial.modelReady ?? false,signedIn:initial.modelReady ?? false};
- const snapshot=()=>({schemaVersion:1,modelReady:s.modelReady,profile:s.profile,account:{signedIn:s.signedIn},credentials:[],customProviders:[],providers:[{id:'openai',name:'OpenAI'},{id:'openai-codex',name:'Codex',oauth:true,oauthName:'OpenAI (ChatGPT Plus/Pro)',apiKey:false}],models:[]});
+ const snapshot=()=>({schemaVersion:1,modelReady:s.modelReady,profile:s.profile,account:{signedIn:s.signedIn},customProviders:[],models:[]});
  // A device sign-in shows its code and blocks until it settles or is cancelled, like the real backend.
  const deviceSignIn=(host:HostStub, device:Record<string,unknown>, done:()=>void)=>new Promise((resolve,reject)=>{
   host.device(device);
@@ -44,13 +44,13 @@ async function openSetup(page:Page, initial:{profile?:string|null;modelReady?:bo
 test('a missing model with languages already saved opens the connect-a-model page directly', async ({page}) => {
  await openSetup(page,{modelReady:false});
  await expect(page.getByRole('heading',{name:'Connect a model'})).toBeVisible();
- await expect(page.getByRole('button',{name:'Sign in to Shisa.AI',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Sign in to Shisa',exact:true})).toBeVisible();
  await expect(page.getByRole('button',{name:'English',exact:true})).toHaveCount(0);
 });
 
-test('Shisa.AI authorization keeps its actions together and cancels cleanly', async ({page}) => {
+test('Shisa authorization keeps its actions together and cancels cleanly', async ({page}) => {
  await openSetup(page,{modelReady:false});
- await page.getByRole('button',{name:'Sign in to Shisa.AI',exact:true}).click();
+ await page.getByRole('button',{name:'Sign in to Shisa',exact:true}).click();
  const open=page.getByRole('button',{name:'Open in browser',exact:true});
  const cancel=page.getByRole('button',{name:'Cancel',exact:true});
  await expect(open).toBeVisible();
@@ -59,19 +59,29 @@ test('Shisa.AI authorization keeps its actions together and cancels cleanly', as
  expect(b!.x+b!.width).toBeLessThan(a!.x);
  await cancel.click();
  await expect(open).toHaveCount(0);
- await expect(page.getByRole('button',{name:'Sign in to Shisa.AI',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Sign in to Shisa',exact:true})).toBeVisible();
 });
 
-test('Codex OAuth is an Add Provider entry and cancels cleanly', async ({page}) => {
+test('Codex OAuth is an Add Provider entry, under the runtime\'s name, and cancels cleanly', async ({page}) => {
  await openSetup(page,{modelReady:false});
  await page.getByRole('combobox',{name:'Service',exact:true}).click();
- await page.getByRole('option',{name:'Codex',exact:true}).click();
+ await page.getByRole('option',{name:'OpenAI Codex (legacy)',exact:true}).click();
  await expect(page.getByText('OpenAI (ChatGPT Plus/Pro)',{exact:true})).toBeVisible();
- await page.getByRole('button',{name:'Sign in with ChatGPT',exact:true}).click();
+ await page.getByRole('button',{name:'Sign in',exact:true}).click();
  await expect(page.getByLabel('Sign-in URL',{exact:true})).toHaveValue('https://auth.openai.com/codex/device');
  await expect(page.getByLabel('Device code',{exact:true})).toHaveValue('DEMO-CODE');
  await page.getByRole('button',{name:'Cancel',exact:true}).click();
- await expect(page.getByRole('button',{name:'Sign in with ChatGPT',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Sign in',exact:true})).toBeVisible();
+});
+
+// #286: sign-in is offered wherever the runtime lists it, not for one provider id.
+test('OpenAI offers its ChatGPT sign-in and a key, as the runtime lists them', async ({page}) => {
+ await openSetup(page,{modelReady:false});
+ await page.getByRole('combobox',{name:'Service',exact:true}).click();
+ await page.getByRole('option',{name:'OpenAI',exact:true}).click();
+ await expect(page.getByText('OpenAI (ChatGPT subscription)',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Sign in',exact:true})).toBeVisible();
+ await expect(page.getByLabel('API key',{exact:true})).toBeVisible();
 });
 
 test('a configured model opens the workspace', async ({page}) => {

@@ -41,6 +41,8 @@ export async function stubHost(
     workspaces?: Workspace[];
     /** The image report for a generation; `null` keeps the tools `checking`. */
     tools?: { image?: Record<string, unknown>; report: (generation: number) => unknown };
+    /** The runtime's providers for a generation (AppView.providers); `null`: the runtime reported none. */
+    providers?: (generation: number) => unknown[] | null;
     /** The runtime installation the host starts with. Absent: a host given its runtime. */
     installation?: Record<string, unknown>;
     /** `POST /v1/runtime/{action}`: the stub's installation answers through `host.installation`. */
@@ -62,12 +64,13 @@ export async function stubHost(
   let modelReady = true;
   const fixtureModel = { provider: "fixture", id: "model", name: "Fixture model" };
   const image = { enabled: true, provider: "", model: "", size: "1K", maxImages: 3, ...(options.tools?.image ?? {}) };
-  const view: { revision: number; config: { running: any; queued: any[]; lastResult: Record<string, unknown> }; settings: any; configGeneration: number; models: any; tools: any; installation?: Record<string, unknown> | null } = {
+  const view: { revision: number; config: { running: any; queued: any[]; lastResult: Record<string, unknown> }; settings: any; configGeneration: number; models: any; providers: any; tools: any; installation?: Record<string, unknown> | null } = {
     revision: 0,
     config: { running: null, queued: [], lastResult: {} },
     settings: null,
     configGeneration: 0,
     models: { generation: null, state: "updating", list: [], startModel: null },
+    providers: { state: "checking", reason: null, list: [] },
     tools: { settings: { image, reviewTools: ["generate_image"] }, report: null, state: "checking" },
     installation: options.installation ?? null,
   };
@@ -77,6 +80,9 @@ export async function stubHost(
     view.models = { generation: view.configGeneration, state: "ready", list: modelReady ? [fixtureModel] : [], startModel: modelReady ? fixtureModel : null };
     const report = options.tools ? options.tools.report(view.configGeneration) : { usable: false, defaults: { provider: "", model: "", size: "1K", maxImages: 3 }, providers: [] };
     view.tools = { ...view.tools, report: report ?? view.tools.report, state: report ? "ready" : "checking" };
+    const providers = (options.providers ?? defaultProviders)(view.configGeneration);
+    view.providers = providers ? { state: "ready", reason: null, list: providers } : { state: "unavailable", reason: "The runtime reported no providers.", list: view.providers.list };
+    if (!providers) view.tools = { ...view.tools, state: "unavailable", reason: "The runtime reported no providers." };
     publish();
   };
   const host: HostStub = {
@@ -117,6 +123,7 @@ export async function stubHost(
         view.configGeneration += 1;
         view.models = { ...view.models, generation: null, state: "updating", list: [] };
         view.tools = { ...view.tools, state: "checking" };
+        view.providers = { ...view.providers, state: "checking" };
       }
       view.config.running = null;
       // The provider the operation was for, as the host records it with the result.
@@ -183,7 +190,16 @@ export const emptyControlState = {
   schemaVersion: 1,
   profile: "core",
   account: { signedIn: false },
-  credentials: [],
   customProviders: [],
-  providers: [],
 };
+
+/** One provider as the runtime's provider report gives it (AppView.providers). */
+export const providerFact = (id: string, name: string, more: Record<string, unknown> = {}) =>
+  ({ id, name, oauth: false, apiKey: true, configured: false, credential: null, ...more });
+
+/** What jouzu 0.2.5 registers, by its own names, with nothing added. */
+export const defaultProviders = (_generation: number): unknown[] => [
+  providerFact("shisa", "Shisa", { oauth: true, oauthName: "Shisa", apiKey: false }),
+  providerFact("openai", "OpenAI", { oauth: true, oauthName: "OpenAI (ChatGPT subscription)" }),
+  providerFact("openai-codex", "OpenAI Codex (legacy)", { oauth: true, oauthName: "OpenAI (ChatGPT Plus/Pro)", apiKey: false }),
+];

@@ -5,7 +5,7 @@ import { UI_BASE, stubHost, emptyControlState } from "./host-control";
 
 test("the Tools page follows the interface language", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("jouzu.ui.language", "ja"));
-  const shisa = { id: "shisa", label: "Shisa.AI", usable: true, models: [{ id: "gemini-3-pro-image", sizes: ["1K"] }] };
+  const shisa = { id: "shisa", label: "Shisa", usable: true, models: [{ id: "gemini-3-pro-image", sizes: ["1K"] }] };
   await stubHost(page, {
     control: () => emptyControlState,
     tools: {
