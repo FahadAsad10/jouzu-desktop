@@ -1999,7 +1999,7 @@ fn apply_cors(response: &mut Response, origin: String) {
     response.headers_mut().insert(header::VARY, HeaderValue::from_static("origin"));
     response.headers_mut().insert(
         header::ACCESS_CONTROL_ALLOW_METHODS,
-        HeaderValue::from_static("GET, POST, PUT, DELETE, OPTIONS"),
+        HeaderValue::from_static("GET, POST, PUT, PATCH, DELETE, OPTIONS"),
     );
     response.headers_mut().insert(
         header::ACCESS_CONTROL_ALLOW_HEADERS,
@@ -2900,6 +2900,38 @@ mod tests {
             .unwrap();
         let (status, _, _) = call(app, request).await;
         assert_eq!(status, StatusCode::OK);
+    }
+
+    /// A trusted origin other than the host's own (the dev shell, a webview)
+    /// sends a preflight first, so every method a route takes must pass it:
+    /// Settings → Tools saves with PATCH.
+    #[tokio::test]
+    async fn the_webview_preflight_allows_every_method_the_routes_take() {
+        let dir = dist();
+        let app = router(state(dir.path().to_path_buf()));
+        for origin in ["http://tauri.localhost", "http://127.0.0.1:1420"] {
+            let request = Request::builder()
+                .method(axum::http::Method::OPTIONS)
+                .uri("/v1/tools")
+                .header(header::HOST, "127.0.0.1:40123")
+                .header(header::ORIGIN, origin)
+                .header(header::ACCESS_CONTROL_REQUEST_METHOD, "PATCH")
+                .body(Body::empty())
+                .unwrap();
+            let (status, headers, _) = call(app.clone(), request).await;
+            assert_eq!(status, StatusCode::NO_CONTENT);
+            let methods = headers
+                .get(header::ACCESS_CONTROL_ALLOW_METHODS)
+                .and_then(|value| value.to_str().ok())
+                .unwrap_or_default()
+                .to_string();
+            for method in ["GET", "POST", "PUT", "PATCH", "DELETE"] {
+                assert!(
+                    methods.split(", ").any(|item| item == method),
+                    "{origin}: {method} missing from {methods}"
+                );
+            }
+        }
     }
 
     #[test]
