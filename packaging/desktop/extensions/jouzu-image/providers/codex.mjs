@@ -1,4 +1,4 @@
-// ChatGPT (Codex) image provider.
+// Image provider for the `openai-codex` sign-in (the Codex backend).
 //
 // The credential is pi's own ChatGPT sign-in (`getProviderAuth("openai-codex")`,
 // added under Model providers). Codex CLI is not needed and `~/.codex` is not read.
@@ -46,13 +46,12 @@ function errorPayload(text) {
 
 async function readBody(response) {
   const length = Number(response.headers?.get?.("content-length"));
-  if (Number.isFinite(length) && length > MAX_BODY) throw coded("unreachable", "The ChatGPT image service answered with too much data.");
+  if (Number.isFinite(length) && length > MAX_BODY) throw coded("unreachable", "The image service answered with too much data.");
   return response.text();
 }
 
 export default {
   id: "openai-codex",
-  label: "ChatGPT",
 
   async credential(registry) {
     const resolved = await registry.getProviderAuth("openai-codex");
@@ -67,12 +66,12 @@ export default {
 
   /** One model, offered when the sign-in carries a ChatGPT account. */
   async listModels(credential) {
-    if (!credential.account) throw coded("sign-in-refused", "Sign in to ChatGPT again to generate images.", "The sign-in carries no ChatGPT account.");
+    if (!credential.account) throw coded("sign-in-refused", "Sign in again to generate images.", "The sign-in carries no ChatGPT account.");
     return [{ id: MODEL, sizes: this.sizes() }];
   },
 
   async generate(credential, { model, size, prompt, signal }) {
-    if (!credential.account) throw coded("sign-in-refused", "Sign in to ChatGPT again to generate images.");
+    if (!credential.account) throw coded("sign-in-refused", "Sign in again to generate images.");
     let response;
     try {
       response = await fetch(GENERATIONS, {
@@ -91,7 +90,7 @@ export default {
       });
     } catch (error) {
       if (signal?.aborted) throw error;
-      throw coded("unreachable", "The ChatGPT image service could not be reached.", String(error?.message ?? error));
+      throw coded("unreachable", "The image service could not be reached.", String(error?.message ?? error));
     }
     const text = await readBody(response);
     if (response.ok) {
@@ -99,22 +98,22 @@ export default {
       try {
         body = JSON.parse(text);
       } catch {
-        throw coded("unreachable", "The ChatGPT image service gave an answer that could not be read.", text.slice(0, 500));
+        throw coded("unreachable", "The image service gave an answer that could not be read.", text.slice(0, 500));
       }
       const data = Array.isArray(body?.data) ? body.data[0]?.b64_json : undefined;
-      if (typeof data !== "string" || !data) throw coded("unreachable", "The ChatGPT image service returned no image.", text.slice(0, 500));
+      if (typeof data !== "string" || !data) throw coded("unreachable", "The image service returned no image.", text.slice(0, 500));
       return { data, mime: "image/png" };
     }
     const error = errorPayload(text);
     const signalText = `${error.code ?? ""} ${error.type ?? ""} ${error.message ?? ""}`;
     const detail = error.message || text.slice(0, 500) || `HTTP ${response.status}`;
-    if (NOT_INCLUDED.test(signalText)) throw coded("not-allowed", "This ChatGPT plan does not include image generation.", detail);
-    if (LIMIT.test(signalText)) throw coded("no-credit", "This ChatGPT account has reached its image limit.", detail);
+    if (NOT_INCLUDED.test(signalText)) throw coded("not-allowed", "This plan does not include image generation.", detail);
+    if (LIMIT.test(signalText)) throw coded("no-credit", "This account has reached its image limit.", detail);
     if (MODERATION.test(signalText)) throw coded("other", "The image request was blocked by the provider's safety checks.", detail);
-    if (response.status === 401) throw coded("sign-in-refused", "Sign in to ChatGPT again to generate images.", detail);
-    if (response.status === 403) throw coded("not-allowed", "This ChatGPT account cannot use image generation.", detail);
+    if (response.status === 401) throw coded("sign-in-refused", "Sign in again to generate images.", detail);
+    if (response.status === 403) throw coded("not-allowed", "This account cannot use image generation.", detail);
     if (response.status === 429) throw coded("busy", "Image generation is busy. Try again in a moment.", detail);
-    if (response.status === 400) throw coded("other", "The ChatGPT image service rejected the request.", detail);
-    throw coded("unreachable", `The ChatGPT image service did not answer as expected (HTTP ${response.status}).`, detail);
+    if (response.status === 400) throw coded("other", "The image service rejected the request.", detail);
+    throw coded("unreachable", `The image service did not answer as expected (HTTP ${response.status}).`, detail);
   },
 };

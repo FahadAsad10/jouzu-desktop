@@ -1539,12 +1539,12 @@ fn read_json_file(path: &Path) -> Value {
 }
 
 /// The tools block of AppView: the user's choices (`tools.json`, the host's),
-/// the image tool's report for this configuration, and `checking` until that
-/// report arrived.
+/// the image report for this configuration, and its state
+/// (`checking`, `ready`, or `unavailable` with the reason).
 pub fn tools_view(sessions: &SessionManager) -> Value {
     let settings = read_tools_settings(&read_json_file(&tools_path(sessions)));
-    let (report, state) = sessions.known_models().image_view();
-    json!({ "settings": settings, "report": report, "state": state })
+    let (report, state, reason) = sessions.known_models().image_view();
+    json!({ "settings": settings, "report": report, "state": state, "reason": reason })
 }
 
 /// AppView carries the configuration generation, the runtimes' models and the
@@ -1765,33 +1765,11 @@ async fn update_tools(
     Ok(Json(tools_view(&state.sessions)))
 }
 
-/// Check again: the image tool asks every added provider again, including one
-/// whose refusal it remembered.
+/// Check again: a new configuration generation, the path a sign-in or a saved
+/// key takes. The first runtime of the new generation asks every provider again.
 async fn refresh_tools(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
-    let unavailable = || {
-        ApiError::new(
-            axum::http::StatusCode::SERVICE_UNAVAILABLE,
-            "runtime-unavailable",
-            "The runtime is not ready yet",
-            true,
-        )
-    };
-    let known = state.sessions.known_models();
-    let runtime = state
-        .sessions
-        .warm_runtime()
-        .and_then(|pool| pool.ready_runtime())
-        .ok_or_else(unavailable)?;
-    let generation = known.generation();
-    let token = known.image_token(generation);
-    if !runtime::warm::refresh_image_report(&runtime, &known, generation, &token, true).await {
-        return Err(ApiError::new(
-            axum::http::StatusCode::SERVICE_UNAVAILABLE,
-            "tools-refresh-failed",
-            "The image tool did not answer",
-            true,
-        ));
-    }
+    recycle_warm_runtime(&state.sessions);
+    state.control.notify();
     Ok(Json(tools_view(&state.sessions)))
 }
 
@@ -4869,7 +4847,7 @@ mod session_tests {
         wait_until(ready).await;
         let after = control.view();
         assert_eq!(after["models"]["generation"], 1, "{after}");
-        assert_ne!(after["tools"]["report"]["generation"], first["tools"]["report"]["generation"], "{after}");
+        assert_eq!(after["tools"]["report"]["usable"], true, "{after}");
         // Every state reached a client as an app.updated, ending in the ready one.
         let mut published = Vec::new();
         while let Ok(event) = events.try_recv() {
@@ -4879,10 +4857,54 @@ mod session_tests {
         }
         assert_eq!(published.first(), Some(&(json!("updating"), json!("checking"))), "{published:?}");
         assert_eq!(published.last(), Some(&(json!("ready"), json!("ready"))), "{published:?}");
-        // One runtime per generation was asked for the report.
+        // Nothing was sent as a prompt for the report (#288).
         let asked = std::fs::read_to_string(prompts.path()).unwrap();
-        assert_eq!(asked.lines().filter(|line| line.starts_with("/jouzu-image-refresh")).count(), 2, "{asked}");
+        assert!(asked.trim().is_empty(), "{asked}");
         pool.stop();
+        manager.stop_all();
+    }
+
+    /// A runtime without Desktop's extension announces no report: the image
+    /// tool is unavailable, with the reason, instead of staying "checking".
+    #[tokio::test]
+    async fn a_runtime_without_the_extension_makes_the_image_tool_unavailable() {
+        let prompts = tempfile::NamedTempFile::new().unwrap();
+        let log = prompts.path().to_string_lossy().into_owned();
+        let (manager, _home, _workspace) =
+            manager_with_env(50, &[("FAKE_NO_REPORT", "1"), ("FAKE_RUNTIME_PROMPT_LOG", log.as_str())]);
+        let hub = events::EventHub::new();
+        let home = std::env::temp_dir();
+        let control = Arc::new(control::ControlManager::new(&home, &home, None, &home.join("data"), Some(hub.clone())).expect("control manager"));
+        connect_app_view(&control, &manager);
+        let pool = manager.enable_warm_runtime().expect("warm pool");
+        wait_until(|| control.view()["tools"]["state"] == "unavailable").await;
+        let view = control.view();
+        assert!(view.get("providers").is_none(), "{view}");
+        assert!(view["tools"]["reason"].as_str().is_some_and(|reason| !reason.is_empty()), "{view}");
+        let asked = std::fs::read_to_string(prompts.path()).unwrap();
+        assert!(asked.trim().is_empty(), "{asked}");
+        pool.stop();
+        manager.stop_all();
+    }
+
+    /// Check again is a new configuration generation: the report is asked for
+    /// again by the new generation's first runtime, never through a prompt.
+    #[tokio::test]
+    async fn check_again_starts_a_new_generation() {
+        let prompts = tempfile::NamedTempFile::new().unwrap();
+        let log = prompts.path().to_string_lossy().into_owned();
+        let (manager, _home, _workspace) =
+            manager_with_env(50, &[("FAKE_IMAGE_USABLE", "1"), ("FAKE_RUNTIME_PROMPT_LOG", log.as_str())]);
+        let _pool = manager.enable_warm_runtime().expect("warm pool");
+        wait_until(|| manager.known_models().image_view().1 == "ready").await;
+        let before = manager.known_models().generation();
+        let app = app(manager.clone());
+        let answer = call(app, request(Method::POST, "/v1/tools/refresh").body(Body::empty()).unwrap()).await;
+        assert_eq!(answer.0, StatusCode::OK, "{}", answer.2);
+        assert_eq!(manager.known_models().generation(), before + 1);
+        wait_until(|| manager.known_models().image_view().1 == "ready").await;
+        let asked = std::fs::read_to_string(prompts.path()).unwrap();
+        assert!(asked.trim().is_empty(), "{asked}");
         manager.stop_all();
     }
 

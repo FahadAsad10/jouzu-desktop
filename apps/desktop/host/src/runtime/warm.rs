@@ -46,6 +46,9 @@ use super::{process, RuntimeEvent, RuntimeSupervisor, SpawnSpec};
 
 /// How long a warm runtime may take to answer its first request.
 const READY_TIMEOUT: Duration = Duration::from_secs(300);
+/// How long after a runtime answered its image report may still come.
+const REPORT_GRACE: Duration = if cfg!(test) { Duration::from_secs(2) } else { Duration::from_secs(60) };
+const REPORT_MISSING: &str = "The runtime started without reporting its providers: Jouzu Desktop's extension did not load.";
 /// Failed warm-ups are retried this many times in a row, then the pool stops
 /// until a session asks again; a broken install should not spin the CPU.
 const MAX_FAILURES: usize = 3;
@@ -496,6 +499,7 @@ impl WarmPool {
         // Drain until a session takes the runtime, then forward everything.
         let pool = self.clone();
         let forward = target.clone();
+        let announced_to = self.known.get().cloned();
         tokio::spawn(async move {
             let mut stderr_tail: Vec<String> = Vec::new();
             while let Some(event) = event_rx.recv().await {
@@ -510,6 +514,11 @@ impl WarmPool {
                     continue;
                 }
                 match event {
+                    RuntimeEvent::Line(value) => {
+                        if let (Some(known), Some(text)) = (&announced_to, crate::known_models::announcement(&value)) {
+                            known.announced(text);
+                        }
+                    }
                     RuntimeEvent::Stderr(line) => {
                         stderr_tail.push(line);
                         if stderr_tail.len() > 20 {
@@ -552,13 +561,14 @@ impl WarmPool {
                         // A blank runtime's model is what a new conversation
                         // starts on; its list is what every runtime offers.
                         known.remember_start_model(configured, state.get("model"));
-                        // The first ready runtime of a configuration asks the
-                        // image tool for its report under that configuration.
-                        if let Some(token) = known.claim_image_refresh(configured) {
-                            let runtime = runtime.clone();
+                        // The image report is announced by Desktop's extension
+                        // (`known_models::announcement`); a runtime that answered
+                        // and announced none in time has no extension to do so.
+                        {
                             let known = known.clone();
                             tokio::spawn(async move {
-                                refresh_image_report(&runtime, &known, configured, &token, false).await;
+                                tokio::time::sleep(REPORT_GRACE).await;
+                                known.missing(configured, REPORT_MISSING);
                             });
                         }
                         let runtime = runtime.clone();
@@ -980,35 +990,6 @@ pub fn same_place(left: &Path, right: &Path) -> bool {
         }
     };
     normalize(left) == normalize(right)
-}
-
-/// Send the image tool's refresh command to a ready runtime and take the report
-/// it writes. An extension command runs at once and starts no turn. A failed
-/// refresh lets the next ready runtime ask again.
-pub async fn refresh_image_report(
-    runtime: &RuntimeSupervisor,
-    known: &KnownModels,
-    generation: u64,
-    token: &str,
-    recheck: bool,
-) -> bool {
-    let message = format!("/jouzu-image-refresh {token}{}", if recheck { " --recheck" } else { "" });
-    let answer = runtime
-        .request(
-            json!({ "id": format!("image-refresh-{generation}"), "type": "prompt", "message": message }),
-            Duration::from_secs(60),
-        )
-        .await;
-    match answer {
-        Ok(_) => {
-            known.read_image_report();
-            true
-        }
-        Err(_) => {
-            known.release_image_refresh(generation);
-            false
-        }
-    }
 }
 
 #[cfg(test)]

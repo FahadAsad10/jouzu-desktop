@@ -62,11 +62,15 @@ export interface ImageReport {
   providers: ImageProvider[];
 }
 export interface ImageSettings { enabled: boolean; provider: string; model: string; size: string; maxImages: number }
-/** `checking` from a configuration change until the image tool reported for it. */
+/** The image report's state: `checking` from a configuration change until
+ *  the report for it arrived; `unavailable`, with the reason, when the runtime
+ *  answered without one. */
+export type ReportState = "checking" | "ready" | "unavailable";
 export interface ToolsView {
   settings: { image: ImageSettings; reviewTools: string[] };
   report: ImageReport | null;
-  state: "checking" | "ready";
+  state: ReportState;
+  reason?: string;
 }
 
 /** The runtime installation as the host reports it (ADR 0029). */
@@ -134,6 +138,10 @@ function imageModels(value: unknown): ImageModel[] {
     : [];
 }
 
+function reportState(value: unknown): ReportState {
+  return value === "ready" || value === "unavailable" ? value : "checking";
+}
+
 export function parseTools(value: unknown): ToolsView | undefined {
   if (!record(value) || !record(value.settings)) return undefined;
   const image = record(value.settings.image) ? value.settings.image : {};
@@ -164,7 +172,7 @@ export function parseTools(value: unknown): ToolsView | undefined {
       }] : []),
     };
   }
-  return { settings, report, state: value.state === "ready" ? "ready" : "checking" };
+  return { settings, report, state: reportState(value.state), ...(typeof value.reason === "string" ? { reason: value.reason } : {}) };
 }
 
 /** Read a snapshot. Settings this window cannot read leave `settings` empty and

@@ -40,7 +40,7 @@ export async function stubHost(
     control: (body: any, host: HostStub) => unknown;
     workspaces?: Workspace[];
     /** The image report for a generation; `null` keeps the tools `checking`. */
-    tools?: { image?: Record<string, unknown>; report: (generation: number) => unknown };
+    tools?: { image?: Record<string, unknown>; report: (generation: number) => unknown; /** The runtime answered and announced no report: `unavailable`, with this reason. */ missing?: string };
     /** The runtime installation the host starts with. Absent: a host given its runtime. */
     installation?: Record<string, unknown>;
     /** `POST /v1/runtime/{action}`: the stub's installation answers through `host.installation`. */
@@ -76,7 +76,7 @@ export async function stubHost(
   const answer = () => {
     view.models = { generation: view.configGeneration, state: "ready", list: modelReady ? [fixtureModel] : [], startModel: modelReady ? fixtureModel : null };
     const report = options.tools ? options.tools.report(view.configGeneration) : { usable: false, defaults: { provider: "", model: "", size: "1K", maxImages: 3 }, providers: [] };
-    view.tools = { ...view.tools, report: report ?? view.tools.report, state: report ? "ready" : "checking" };
+    view.tools = { ...view.tools, report: report ?? view.tools.report, state: report ? "ready" : options.tools?.missing ? "unavailable" : "checking", ...(!report && options.tools?.missing ? { reason: options.tools.missing } : {}) };
     publish();
   };
   const host: HostStub = {

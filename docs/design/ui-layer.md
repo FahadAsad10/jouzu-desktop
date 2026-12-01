@@ -111,14 +111,36 @@ exactly one state:
 | State | Shows | Actions |
 |---|---|---|
 | Checking (no report for this configuration yet) | One line: "Checking…" | None |
+| Unavailable (the runtime answered without a report) | One line saying the provider details are unavailable; the reason under Details | **Check again** |
 | No provider added | The switch, off and disabled; one line pointing to Model providers | **Open Model providers** |
 | Providers added, none can make images | The switch, off and disabled; one line per provider with its reason (Details holds the service's text) | **Open Model providers**, **Check again** |
-| At least one can make images | The switch; when on: provider, model, size (only for models with sizes), images per call | Each choice saves only itself |
+| At least one can make images | The switch; when on: the provider, and under the chosen one its model, size (only for models with sizes) and images per call | Each choice saves only itself |
 | The chosen provider cannot make images, another can | As above, with the reason under the provider | **Open Model providers** and **Check again** when a new sign-in or credit can fix it |
 
 Providers nobody added are never listed. A saved switch that is on while
 nothing can make images shows off; the saved choice is kept and applies again
 when a provider can.
+
+The card is titled "Image generation" and that title is the switch, as on the
+other settings cards: one line with the switch at its right, one line of
+description. While the switch is off nothing else shows, and the reviewed calls
+line shows only while it is on.
+
+The provider is the first level. Nothing is chosen for the user: with no
+provider chosen the card shows only the provider list ("Choose a provider"), and
+the model, size and images per call appear once one is chosen, one level under
+the provider, as Model providers shows a chosen provider's details: below a
+rule, with no second heading. The card is titled "Image generation", so its
+fields are named Provider, Model, Size and Per call. The tool does
+the same (`effectiveChoice`): with no provider chosen, or the chosen one no
+longer added, it is not offered in a turn. Before the report is loaded the card
+shows the saved switch, which cannot be used yet.
+
+A provider has one name on this card, in Model providers and in the model
+picker: the one Model providers lists (`setup.providers`), "Shisa.AI" for the
+Shisa account. Model providers offers sign-in for any provider listed with
+`oauth`, and a stored sign-in reads "Signed in", not "Key saved" (#286). Until
+the settings are loaded, its service picker cannot be opened.
 
 ### 6.2 Model picker during a configuration change
 

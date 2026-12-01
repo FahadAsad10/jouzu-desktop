@@ -4,7 +4,8 @@ export interface ControlState {
   account: { signedIn: boolean; revocation?: "confirmed" | "unconfirmed" | "not-linked"; /** The runtime providers this sign-in authenticates. */ providers?: string[] };
   customProviders: { id: string; url: string; model: string; editable: boolean; imageInput?: boolean; contextWindow?: number; maxTokens?: number }[];
   providers: { id: string; name: string; oauth?: boolean; oauthName?: string; apiKey?: boolean; }[];
-  credentials: { providerId: string }[];
+  /** `type`: what is stored, "oauth" for a sign-in, "api_key" for a key. */
+  credentials: { providerId: string; type?: string }[];
   defaultProvider?: string;
   defaultModel?: string;
   /** Jouzu's own language settings (localization.json), as a new runtime resolves them. */

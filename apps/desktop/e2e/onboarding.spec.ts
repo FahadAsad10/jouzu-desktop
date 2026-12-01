@@ -18,7 +18,7 @@ async function openSetup(page:Page, initial:{profile?:string|null;modelReady?:bo
   };
  });
  const s={profile:initial.profile ?? null,modelReady:initial.modelReady ?? false,signedIn:initial.modelReady ?? false};
- const snapshot=()=>({schemaVersion:1,modelReady:s.modelReady,profile:s.profile,account:{signedIn:s.signedIn},credentials:[],customProviders:[],providers:[{id:'openai',name:'OpenAI'},{id:'openai-codex',name:'Codex',oauth:true,oauthName:'OpenAI (ChatGPT Plus/Pro)',apiKey:false}],models:[]});
+ const snapshot=()=>({schemaVersion:1,modelReady:s.modelReady,profile:s.profile,account:{signedIn:s.signedIn},credentials:[],customProviders:[],providers:[{id:'openai',name:'OpenAI',oauth:true,oauthName:'OpenAI (ChatGPT subscription)',apiKey:true},{id:'openai-codex',name:'OpenAI Codex (legacy)',oauth:true,oauthName:'OpenAI (ChatGPT Plus/Pro)',apiKey:false}],models:[]});
  // A device sign-in shows its code and blocks until it settles or is cancelled, like the real backend.
  const deviceSignIn=(host:HostStub, device:Record<string,unknown>, done:()=>void)=>new Promise((resolve,reject)=>{
   host.device(device);
@@ -62,16 +62,16 @@ test('Shisa.AI authorization keeps its actions together and cancels cleanly', as
  await expect(page.getByRole('button',{name:'Sign in to Shisa.AI',exact:true})).toBeVisible();
 });
 
-test('Codex OAuth is an Add Provider entry and cancels cleanly', async ({page}) => {
+test('Codex OAuth is an Add Provider entry, under the name the runtime gives it, and cancels cleanly', async ({page}) => {
  await openSetup(page,{modelReady:false});
  await page.getByRole('combobox',{name:'Service',exact:true}).click();
- await page.getByRole('option',{name:'Codex',exact:true}).click();
+ await page.getByRole('option',{name:'OpenAI Codex (legacy)',exact:true}).click();
  await expect(page.getByText('OpenAI (ChatGPT Plus/Pro)',{exact:true})).toBeVisible();
- await page.getByRole('button',{name:'Sign in with ChatGPT',exact:true}).click();
+ await page.getByRole('button',{name:'Sign in',exact:true}).click();
  await expect(page.getByLabel('Sign-in URL',{exact:true})).toHaveValue('https://auth.openai.com/codex/device');
  await expect(page.getByLabel('Device code',{exact:true})).toHaveValue('DEMO-CODE');
  await page.getByRole('button',{name:'Cancel',exact:true}).click();
- await expect(page.getByRole('button',{name:'Sign in with ChatGPT',exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Sign in',exact:true})).toBeVisible();
 });
 
 test('a configured model opens the workspace', async ({page}) => {
@@ -116,3 +116,14 @@ test('#276: until the runtime has answered which models exist, no chat is shown'
  await expect(page.getByRole('heading',{name:'Connect a model'})).toBeVisible();
  await expect(waiting).toHaveCount(0);
 });
+
+// Sign-in is offered for every provider the runtime lists with one, not for one hard-coded id (#286).
+test('OpenAI offers its ChatGPT sign-in and a key, as the runtime lists them', async ({page}) => {
+ await openSetup(page,{modelReady:false});
+ await page.getByRole('combobox',{name:'Service',exact:true}).click();
+ await page.getByRole('option',{name:'OpenAI',exact:true}).click();
+ await expect(page.getByText('OpenAI (ChatGPT subscription)',{exact:true})).toBeVisible();
+ await expect(page.getByRole('button',{name:'Sign in',exact:true})).toBeVisible();
+ await expect(page.getByLabel('API key',{exact:true})).toBeVisible();
+});
+
