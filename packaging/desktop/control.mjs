@@ -273,11 +273,13 @@ try {
   });
   const { readShisaAccountStatus } = await load('shisa-link/account');
   const account = { ...readShisaAccountStatus(paths), ...(signOutRevocation ? { revocation: signOutRevocation } : {}) };
-  const credentials = await auth.list();
-  // Which runtime providers the Shisa.AI sign-in authenticates: the ones the
+  // Every provider fact (list, names, sign-in support, credentials) is the
+  // session runtime's, in the provider report Desktop's extension writes; this
+  // process reports none. What remains here is the Shisa account itself.
+  // Which runtime providers the Shisa sign-in authenticates: the ones the
   // runtime registers from the active Shisa API catalog, named by its own rule.
-  // They exist only inside a running runtime, so they are derived here from
-  // the catalog the runtime loads, not from this process's provider list.
+  // The runtime exposes no fact that ties a provider to that sign-in, so this is
+  // derived from the catalog it loads, with jouzu's own functions.
   const shisaProviders = new Set(['shisa']);
   try {
     const { isShisaApiCatalogEndpoint } = await load('catalog-sources');
@@ -301,7 +303,7 @@ try {
     responseLanguage: pick(resolveResponseLanguage({ config: savedSettings?.responseLanguage })),
     artifactPolicy: pick(resolveArtifactPolicy(savedSettings?.artifactPolicy ? { config: savedSettings.artifactPolicy } : {})),
   };
-  console.log(JSON.stringify({ schemaVersion: 1, ...(catalog ? { catalog } : {}), language, profile: readProfileChoice(profilePath)?.profile ?? null, account, customProviders, providers: runtime.getProviders().map(p => ({ id: p.id, name: p.id === 'openai-codex' ? 'Codex' : (p.name ?? p.id), oauth: !!p.auth?.oauth, oauthName: p.auth?.oauth?.name, apiKey: !!p.auth?.apiKey })), credentials, defaultProvider: settings.getDefaultProvider(), defaultModel: settings.getDefaultModel() }));
+  console.log(JSON.stringify({ schemaVersion: 1, ...(catalog ? { catalog } : {}), language, profile: readProfileChoice(profilePath)?.profile ?? null, account, customProviders, defaultProvider: settings.getDefaultProvider(), defaultModel: settings.getDefaultModel() }));
 } catch (error) {
   // Do not relay raw upstream errors: they can contain credentials or server input.
   const messages = {

@@ -267,23 +267,29 @@ function requestUi(text) {
 }
 
 let inputPhase = false;
-// Like the jouzu-image extension: its refresh command writes the image report
-// for the token it was given, runs at once and starts no turn.
-function imageRefresh(id, text) {
-  promptLog(text);
-  const token = String(text).trim().split(/\s+/)[1] ?? null;
-  if (process.env.JOUZU_HOME) {
-    const directory = join(process.env.JOUZU_HOME, "agent", "jouzu-image");
-    mkdirSync(directory, { recursive: true });
-    const usable = process.env.FAKE_IMAGE_USABLE === "1";
-    const providers = usable ? [{ id: "fixture", label: "Fixture", usable: true, models: [{ id: "fixture-image", sizes: ["1K"] }] }] : [];
-    writeFileSync(join(directory, "report.json"), JSON.stringify({ schema: 1, generation: token, computedAt: new Date().toISOString(), usable, defaults: { provider: usable ? "fixture" : "", model: usable ? "fixture-image" : "", size: "1K", maxImages: 3 }, providers }));
-  }
-  response(id, "prompt", { disposition: "handled" });
+// Like Desktop's extension in session_start: write the provider report for the
+// generation the host started this runtime under, then announce it on the
+// extension status channel. FAKE_NO_REPORT=1 is a runtime without the extension.
+function announceReport() {
+  const generation = process.env.JOUZU_DESKTOP_CONFIG_GENERATION;
+  if (!generation || !process.env.JOUZU_HOME || process.env.FAKE_NO_REPORT === "1") return;
+  const directory = join(process.env.JOUZU_HOME, "agent", "jouzu-desktop");
+  mkdirSync(directory, { recursive: true });
+  const usable = process.env.FAKE_IMAGE_USABLE === "1";
+  const image = usable ? [{ id: "fixture", label: "Fixture", usable: true, models: [{ id: "fixture-image", sizes: ["1K"] }] }] : [];
+  const computedAt = new Date().toISOString();
+  writeFileSync(join(directory, "providers.json"), JSON.stringify({
+    schema: 2,
+    generation,
+    computedAt,
+    providers: [{ id: "fixture", name: "Fixture", oauth: false, apiKey: true, configured: usable, credential: usable ? "api_key" : null }],
+    image: { usable, defaults: { provider: usable ? "fixture" : "", model: usable ? "fixture-image" : "", size: "1K", maxImages: 3 }, providers: image },
+  }));
+  out({ type: "extension_ui_request", id: "report", method: "setStatus", statusKey: "jouzu-desktop-providers", statusText: `${generation} ${computedAt}` });
 }
+announceReport();
 
 function prompt(id, text, images) {
-  if (String(text).startsWith("/jouzu-image-refresh")) { imageRefresh(id, text); return; }
   // "/refuse <text>": a slash command the runtime refuses with <text>.
   if (String(text).startsWith("/refuse ")) { promptLog(text); failure(id, "prompt", String(text).slice(8)); return; }
   if (handledPrompts || String(text).startsWith("/flow ")) {

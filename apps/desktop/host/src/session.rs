@@ -290,6 +290,12 @@ impl SessionConfig {
         set("JOUZU_NO_UPDATE", OsString::from("1"));
         set("PI_SKIP_VERSION_CHECK", OsString::from("1"));
         set("JOUZU_TEXTGUARD_DESKTOP", OsString::from("1"));
+        // The configuration generation this runtime starts under: Desktop's
+        // extension stamps its provider report with it.
+        set(
+            "JOUZU_DESKTOP_CONFIG_GENERATION",
+            OsString::from(self.known.report_token(self.known.generation())),
+        );
         if let Some(id) = session_id {
             set("JOUZU_HOST_SESSION_ID", OsString::from(id));
         }
@@ -3146,11 +3152,6 @@ impl Session {
                     .unwrap_or("")
                     .to_string();
                 let ok = value.get("isError").and_then(Value::as_bool) != Some(true);
-                // A refused image call may have written the refusal into the
-                // image report: read it, so Settings shows it.
-                if !ok && value.get("toolName").and_then(Value::as_str) == Some("generate_image") {
-                    self.config.known.read_image_report();
-                }
                 self.add_to_step_reply(json!({
                     "type": "toolResult",
                     "toolCallId": call_id,
@@ -3314,6 +3315,11 @@ impl Session {
                 self.publish("session.notice", notice);
             }
             "setStatus" => {
+                // The provider report's announcement is for the host, not a status line.
+                if let Some(text) = crate::known_models::announcement(value) {
+                    self.config.known.announced(text);
+                    return;
+                }
                 let Some(key) = value.get("statusKey").and_then(Value::as_str) else {
                     return;
                 };

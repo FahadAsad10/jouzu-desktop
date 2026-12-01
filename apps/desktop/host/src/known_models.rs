@@ -13,11 +13,17 @@
 //! change raises it (`forget`), and AppView publishes it with each answer, so a
 //! client knows whether what it shows is for the current configuration.
 //!
-//! The image report (`agent/jouzu-image/report.json`) is the image tool's answer,
-//! written by the extension inside a runtime when the host sends it
-//! `/jouzu-image-refresh <token>`. It counts only when it carries the token of the
-//! current generation; the token also names this host process, so a report left
-//! from an earlier start is never taken for a new one.
+//! The provider report (`agent/jouzu-desktop/providers.json`) is the runtime's
+//! answer about providers: which exist, their names, sign-in and key support,
+//! whether each is added and with what credential, and which can make images.
+//! Desktop's extension writes it inside the first runtime of a generation, in
+//! `session_start`, and announces it with the documented extension status
+//! channel (`setStatus("jouzu-desktop-providers", "<token> …")`); the host reads
+//! it then. The token is the generation the host passed when it started that
+//! runtime (`report_token`); it also names this host process, so a report left
+//! from an earlier start is never taken for a new one. A runtime that answered
+//! without announcing one in time is a definite answer too: the facts are
+//! unavailable, with the reason (`missing`).
 
 use std::{
     path::PathBuf,
@@ -39,20 +45,20 @@ struct Known {
 }
 
 #[derive(Default)]
-struct Image {
+struct Report {
     /// The newest report taken, possibly from an earlier generation.
     report: Option<Value>,
-    /// The generation a refresh was sent for.
-    requested: Option<u64>,
+    /// A runtime of this generation answered without announcing a report.
+    missing: Option<(u64, String)>,
 }
 
 pub struct KnownModels {
     known: Mutex<Known>,
-    image: Mutex<Image>,
+    report: Mutex<Report>,
     generation: AtomicU64,
-    /// Names this host process in the image report's token.
+    /// Names this host process in the report's token.
     boot: u64,
-    /// Where the image tool writes its report.
+    /// Where the extension writes the provider report.
     report_path: OnceLock<PathBuf>,
     /// Runs after an answer for the current generation changed what is known.
     listener: OnceLock<Box<dyn Fn() + Send + Sync>>,
@@ -62,7 +68,7 @@ impl Default for KnownModels {
     fn default() -> Self {
         Self {
             known: Mutex::default(),
-            image: Mutex::default(),
+            report: Mutex::default(),
             generation: AtomicU64::new(0),
             boot: rand::random(),
             report_path: OnceLock::new(),
@@ -89,7 +95,7 @@ impl KnownModels {
 
     /// Set once when the host starts: the runtime home's agent folder.
     pub fn read_reports_in(&self, agent_dir: PathBuf) {
-        let _ = self.report_path.set(agent_dir.join("jouzu-image").join("report.json"));
+        let _ = self.report_path.set(agent_dir.join("jouzu-desktop").join("providers.json"));
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Known> {
@@ -156,37 +162,23 @@ impl KnownModels {
         })
     }
 
-    fn image_lock(&self) -> std::sync::MutexGuard<'_, Image> {
-        self.image.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+    fn report_lock(&self) -> std::sync::MutexGuard<'_, Report> {
+        self.report.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
-    /// The word a refresh carries and its report must repeat.
-    pub fn image_token(&self, generation: u64) -> String {
+    /// The generation a runtime is started under, as the extension stamps its
+    /// report (`JOUZU_DESKTOP_CONFIG_GENERATION`).
+    pub fn report_token(&self, generation: u64) -> String {
         format!("{:016x}-{generation}", self.boot)
     }
 
-    /// The first ready runtime of a generation asks for the image report; the
-    /// others do not. `None` once someone asked, or for an old generation.
-    pub fn claim_image_refresh(&self, generation: u64) -> Option<String> {
-        let mut image = self.image_lock();
-        if generation != self.generation() || image.requested == Some(generation) {
-            return None;
+    /// The extension announced a report (`setStatus` text `"<token> …"`). It
+    /// is read when the token is the current generation's.
+    pub fn announced(&self, text: &str) {
+        let current = self.report_token(self.generation());
+        if text.split_whitespace().next() != Some(current.as_str()) {
+            return;
         }
-        image.requested = Some(generation);
-        Some(self.image_token(generation))
-    }
-
-    /// The refresh did not finish: the next ready runtime asks again.
-    pub fn release_image_refresh(&self, generation: u64) {
-        let mut image = self.image_lock();
-        if image.requested == Some(generation) {
-            image.requested = None;
-        }
-    }
-
-    /// Read the report the image tool wrote. It is taken when it was computed
-    /// for the current generation and differs from the one held.
-    pub fn read_image_report(&self) {
         let Some(path) = self.report_path.get() else {
             return;
         };
@@ -196,36 +188,90 @@ impl KnownModels {
         else {
             return;
         };
-        if self.remember_image_report(report) {
+        if self.remember_report(report) {
             self.changed();
         }
     }
 
-    fn remember_image_report(&self, report: Value) -> bool {
-        let current = self.image_token(self.generation());
+    fn remember_report(&self, report: Value) -> bool {
+        let current = self.report_token(self.generation());
         if report.get("generation").and_then(Value::as_str) != Some(current.as_str()) {
             return false;
         }
-        let mut image = self.image_lock();
-        if image.report.as_ref() == Some(&report) {
+        let mut held = self.report_lock();
+        if held.report.as_ref() == Some(&report) {
             return false;
         }
-        image.report = Some(report);
+        held.report = Some(report);
         true
     }
 
-    /// The report part of AppView's tools block: `checking` until a report for
-    /// the current generation was taken. The last report stays for reference.
-    pub fn image_view(&self) -> (Value, &'static str) {
-        let image = self.image_lock();
-        let current = self.image_token(self.generation());
-        let fresh = image
+    /// A runtime of `generation` answered and announced no report in time:
+    /// the provider facts are unavailable, with `reason`. A later announcement
+    /// still replaces this.
+    pub fn missing(&self, generation: u64, reason: &str) {
+        if generation != self.generation() || self.fresh() {
+            return;
+        }
+        {
+            let mut held = self.report_lock();
+            if held.missing.as_ref().is_some_and(|(seen, _)| *seen == generation) {
+                return;
+            }
+            held.missing = Some((generation, reason.to_string()));
+        }
+        self.changed();
+    }
+
+    fn fresh(&self) -> bool {
+        let current = self.report_token(self.generation());
+        self.report_lock()
             .report
             .as_ref()
             .and_then(|report| report.get("generation"))
             .and_then(Value::as_str)
-            == Some(current.as_str());
-        (image.report.clone().unwrap_or(Value::Null), if fresh { "ready" } else { "checking" })
+            == Some(current.as_str())
+    }
+
+    /// `ready` with a report for the current generation, `unavailable` with a
+    /// reason when its runtime announced none, else `checking`.
+    fn report_state(&self) -> (&'static str, Option<String>) {
+        if self.fresh() {
+            return ("ready", None);
+        }
+        let generation = self.generation();
+        match &self.report_lock().missing {
+            Some((seen, reason)) if *seen == generation => ("unavailable", Some(reason.clone())),
+            _ => ("checking", None),
+        }
+    }
+
+    /// The providers block of AppView: every provider the runtime has, with its
+    /// facts. The last list stays for reference while the next is checked.
+    pub fn providers_view(&self) -> Value {
+        let (state, reason) = self.report_state();
+        let held = self.report_lock();
+        let list = held
+            .report
+            .as_ref()
+            .and_then(|report| report.get("providers"))
+            .cloned()
+            .unwrap_or_else(|| json!([]));
+        json!({ "state": state, "reason": reason, "list": list })
+    }
+
+    /// The report part of AppView's tools block: the image offer, and the
+    /// state of the report it comes from. The last offer stays for reference.
+    pub fn image_view(&self) -> (Value, &'static str, Option<String>) {
+        let (state, reason) = self.report_state();
+        let held = self.report_lock();
+        let image = held
+            .report
+            .as_ref()
+            .and_then(|report| report.get("image"))
+            .cloned()
+            .unwrap_or(Value::Null);
+        (image, state, reason)
     }
 
     /// The latest list a runtime answered; empty when none has yet.
@@ -246,6 +292,21 @@ impl KnownModels {
             .find(|model| is_model(model, provider, id))
             .cloned()
     }
+}
+
+/// The status key Desktop's extension announces its provider report under.
+pub const REPORT_STATUS_KEY: &str = "jouzu-desktop-providers";
+
+/// The text of a provider report announcement, when `record` is one: an
+/// `extension_ui_request` `setStatus` under `REPORT_STATUS_KEY`.
+pub fn announcement(record: &Value) -> Option<&str> {
+    if record.get("type").and_then(Value::as_str) != Some("extension_ui_request")
+        || record.get("method").and_then(Value::as_str) != Some("setStatus")
+        || record.get("statusKey").and_then(Value::as_str) != Some(REPORT_STATUS_KEY)
+    {
+        return None;
+    }
+    record.get("statusText").and_then(Value::as_str)
 }
 
 /// Whether a runtime model entry is `provider`/`id`.
@@ -301,38 +362,74 @@ mod tests {
         assert_eq!(calls.load(Ordering::SeqCst), 2);
     }
 
+    fn write_report(folder: &std::path::Path, generation: &str) {
+        std::fs::create_dir_all(folder.join("jouzu-desktop")).unwrap();
+        std::fs::write(
+            folder.join("jouzu-desktop/providers.json"),
+            json!({
+                "schema": 2,
+                "generation": generation,
+                "providers": [{ "id": "shisa", "name": "Shisa", "configured": true, "credential": "oauth" }],
+                "image": { "usable": true, "providers": [] }
+            })
+            .to_string(),
+        )
+        .unwrap();
+    }
+
     #[test]
-    fn an_image_report_counts_only_for_the_current_generation() {
+    fn a_report_is_read_when_announced_for_the_current_generation() {
         let folder = tempfile::tempdir().unwrap();
         let known = KnownModels::new();
         known.read_reports_in(folder.path().to_path_buf());
-        let write = |generation: &str| {
-            std::fs::create_dir_all(folder.path().join("jouzu-image")).unwrap();
-            std::fs::write(
-                folder.path().join("jouzu-image/report.json"),
-                json!({ "schema": 1, "generation": generation, "usable": true, "providers": [] }).to_string(),
-            )
-            .unwrap();
-        };
+        assert_eq!(known.providers_view()["state"], "checking");
         assert_eq!(known.image_view().1, "checking");
-        // Only one runtime asks per generation.
-        let token = known.claim_image_refresh(known.generation()).unwrap();
-        assert!(known.claim_image_refresh(known.generation()).is_none());
-        // A report from an earlier host start is not taken.
-        write("0000000000000000-0");
-        known.read_image_report();
-        assert_eq!(known.image_view().1, "checking");
-        write(&token);
-        known.read_image_report();
+        let token = known.report_token(known.generation());
+        // A report from an earlier host start is not taken, even when announced.
+        write_report(folder.path(), "0000000000000000-0");
+        known.announced("0000000000000000-0 t");
+        assert_eq!(known.providers_view()["state"], "checking");
+        // The file is read only on an announcement for the current generation.
+        write_report(folder.path(), &token);
+        known.announced("ffffffffffffffff-9 t");
+        assert_eq!(known.providers_view()["state"], "checking");
+        known.announced(&format!("{token} 2026-12-01T00:00:00Z"));
+        let view = known.providers_view();
+        assert_eq!(view["state"], "ready");
+        assert_eq!(view["list"][0]["name"], "Shisa");
         assert_eq!(known.image_view().1, "ready");
-        // A configuration change: checking again, the old report kept for reference.
+        // A configuration change: checking again, the old list kept for reference.
         known.forget();
-        let (report, state) = known.image_view();
-        assert_eq!(state, "checking");
-        assert_eq!(report["generation"], token.as_str());
-        let next = known.claim_image_refresh(known.generation()).unwrap();
-        assert_ne!(next, token);
-        known.release_image_refresh(known.generation());
-        assert!(known.claim_image_refresh(known.generation()).is_some());
+        let view = known.providers_view();
+        assert_eq!(view["state"], "checking");
+        assert_eq!(view["list"][0]["id"], "shisa");
+        assert_ne!(known.report_token(known.generation()), token);
+    }
+
+    #[test]
+    fn a_runtime_that_announced_nothing_makes_the_facts_unavailable_until_one_does() {
+        let folder = tempfile::tempdir().unwrap();
+        let known = KnownModels::new();
+        known.read_reports_in(folder.path().to_path_buf());
+        let generation = known.generation();
+        // An older generation's runtime says nothing about this one.
+        known.forget();
+        known.missing(generation, "late");
+        assert_eq!(known.providers_view()["state"], "checking");
+        let generation = known.generation();
+        known.missing(generation, "The provider report was not announced.");
+        let view = known.providers_view();
+        assert_eq!(view["state"], "unavailable");
+        assert_eq!(view["reason"], "The provider report was not announced.");
+        let (_, state, reason) = known.image_view();
+        assert_eq!(state, "unavailable");
+        assert!(reason.is_some());
+        // A late announcement replaces it.
+        write_report(folder.path(), &known.report_token(generation));
+        known.announced(&known.report_token(generation));
+        assert_eq!(known.providers_view()["state"], "ready");
+        // And a report already there is not taken back.
+        known.missing(generation, "again");
+        assert_eq!(known.providers_view()["state"], "ready");
     }
 }
