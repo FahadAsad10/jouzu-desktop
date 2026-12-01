@@ -62,11 +62,35 @@ export interface ImageReport {
   providers: ImageProvider[];
 }
 export interface ImageSettings { enabled: boolean; provider: string; model: string; size: string; maxImages: number }
-/** `checking` from a configuration change until the image tool reported for it. */
+/** The provider report's state: `checking` from a configuration change until
+ *  the report for it arrived; `unavailable`, with the reason, when the runtime
+ *  answered without one. */
+export type ReportState = "checking" | "ready" | "unavailable";
 export interface ToolsView {
   settings: { image: ImageSettings; reviewTools: string[] };
   report: ImageReport | null;
-  state: "checking" | "ready";
+  state: ReportState;
+  reason?: string;
+}
+
+/** One provider as the runtime describes it, from the provider report. */
+export interface ProviderFact {
+  id: string;
+  name: string;
+  oauth: boolean;
+  oauthName?: string;
+  apiKey: boolean;
+  /** The runtime has a credential for it (stored, environment or configuration). */
+  configured: boolean;
+  /** Where that credential comes from: "stored" is one saved here. */
+  source?: string;
+  /** "refused": the runtime has one but will not use it. */
+  credential: "oauth" | "api_key" | "saved" | "refused" | null;
+}
+export interface ProvidersView {
+  state: ReportState;
+  reason?: string;
+  list: ProviderFact[];
 }
 
 /** The runtime installation as the host reports it (ADR 0029). */
@@ -102,6 +126,8 @@ export interface AppView {
   /** Raised by every configuration change. */
   configGeneration?: number;
   models?: ModelsView;
+  /** Every provider the runtime has, with one name and one state. */
+  providers?: ProvidersView;
   tools?: ToolsView;
   /** `null` (or absent) when the host runs a runtime it was given, which it does not install. */
   installation?: Installation | null;
@@ -134,6 +160,32 @@ function imageModels(value: unknown): ImageModel[] {
     : [];
 }
 
+function reportState(value: unknown): ReportState {
+  return value === "ready" || value === "unavailable" ? value : "checking";
+}
+
+const CREDENTIALS = ["oauth", "api_key", "saved", "refused"] as const;
+
+export function parseProviders(value: unknown): ProvidersView | undefined {
+  if (!record(value)) return undefined;
+  const list = Array.isArray(value.list) ? value.list.flatMap(item => record(item) && typeof item.id === "string" ? [{
+    id: item.id,
+    name: text(item.name, item.id),
+    oauth: item.oauth === true,
+    ...(typeof item.oauthName === "string" ? { oauthName: item.oauthName } : {}),
+    apiKey: item.apiKey === true,
+    configured: item.configured === true,
+    ...(typeof item.source === "string" ? { source: item.source } : {}),
+    credential: (CREDENTIALS as readonly unknown[]).includes(item.credential) ? item.credential as ProviderFact["credential"] : null,
+  }] : []) : [];
+  return { state: reportState(value.state), ...(typeof value.reason === "string" ? { reason: value.reason } : {}), list };
+}
+
+/** The runtime's name for a provider, else its id. */
+export function providerName(providers: ProvidersView | undefined, id: string): string {
+  return providers?.list.find(item => item.id === id)?.name ?? id;
+}
+
 export function parseTools(value: unknown): ToolsView | undefined {
   if (!record(value) || !record(value.settings)) return undefined;
   const image = record(value.settings.image) ? value.settings.image : {};
@@ -164,7 +216,7 @@ export function parseTools(value: unknown): ToolsView | undefined {
       }] : []),
     };
   }
-  return { settings, report, state: value.state === "ready" ? "ready" : "checking" };
+  return { settings, report, state: reportState(value.state), ...(typeof value.reason === "string" ? { reason: value.reason } : {}) };
 }
 
 /** Read a snapshot. Settings this window cannot read leave `settings` empty and
@@ -190,6 +242,7 @@ export function parseAppView(value: unknown): AppView & { settingsError: Error |
     : null;
   const models = parseModels(value.models);
   const tools = parseTools(value.tools);
+  const providers = parseProviders(value.providers);
   return {
     revision: value.revision,
     config: { running, queued, lastResult },
@@ -198,6 +251,7 @@ export function parseAppView(value: unknown): AppView & { settingsError: Error |
     providerAuth,
     ...(typeof value.configGeneration === "number" ? { configGeneration: value.configGeneration } : {}),
     ...(models ? { models } : {}),
+    ...(providers ? { providers } : {}),
     ...(tools ? { tools } : {}),
     installation,
   };

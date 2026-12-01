@@ -6,9 +6,9 @@ import { setAppViewForTest, type AppView, type ImageProvider, type ToolsView } f
 import { imageCardState, ToolsPanel } from "./tools-panel";
 
 const settings = { image: { enabled: true, provider: "", model: "", size: "1K", maxImages: 3 }, reviewTools: ["generate_image"] };
-const shisa: ImageProvider = { id: "shisa", label: "Shisa.AI", usable: true, models: [{ id: "gemini-3.1-flash-image", sizes: ["1K", "2K"] }] };
-const notInPlan: ImageProvider = { id: "shisa", label: "Shisa.AI", usable: false, code: "not-allowed", reason: "This account's plan does not include image generation.", models: [] };
-const chatgpt: ImageProvider = { id: "openai-codex", label: "ChatGPT", usable: true, models: [{ id: "gpt-image-2", sizes: ["1K"] }] };
+const shisa: ImageProvider = { id: "shisa", label: "Shisa", usable: true, models: [{ id: "gemini-3.1-flash-image", sizes: ["1K", "2K"] }] };
+const notInPlan: ImageProvider = { id: "shisa", label: "Shisa", usable: false, code: "not-allowed", reason: "This account's plan does not include image generation.", models: [] };
+const chatgpt: ImageProvider = { id: "openai-codex", label: "OpenAI Codex (legacy)", usable: true, models: [{ id: "gpt-image-2", sizes: ["1K"] }] };
 
 function tools(providers: ImageProvider[] | null, state: ToolsView["state"] = "ready", image = settings.image): ToolsView {
   const first = providers?.find(provider => provider.usable);
@@ -27,6 +27,20 @@ function render(view: ToolsView) {
 afterEach(() => setAppViewForTest(null));
 
 describe("the image generation card", () => {
+  it("says the provider facts are unavailable, with the reason and Check again, when the runtime reported none", () => {
+    const markup = render({ ...tools(null, "unavailable"), reason: "The extension did not load." });
+    expect(imageCardState({ ...tools(null, "unavailable") })).toBe("unavailable");
+    expect(markup).toContain('data-image-state="unavailable"');
+    expect(markup).toContain("Provider details are unavailable");
+    expect(markup).toContain("The extension did not load.");
+    expect(markup).not.toContain("Checking image providers");
+  });
+
+  it("shows the provider in effect when the saved one was removed, as the tool uses it", () => {
+    const markup = render(tools([chatgpt], "ready", { ...settings.image, provider: "shisa", model: "gemini-3.1-flash-image" }));
+    expect(markup).toMatch(/<option value="openai-codex" selected="">OpenAI Codex \(legacy\)<\/option>/u);
+  });
+
   it("shows only Checking until the report for this configuration arrived", () => {
     const markup = render(tools([shisa], "checking"));
     expect(markup).toContain('data-image-state="checking"');
@@ -46,7 +60,7 @@ describe("the image generation card", () => {
   it("with providers added that cannot make images: each reason, Check again, and the switch off", () => {
     const markup = render(tools([notInPlan], "ready", { ...settings.image, enabled: true }));
     expect(markup).toContain('data-image-state="none-usable"');
-    expect(markup).toContain("Shisa.AI: This account&#x27;s plan does not include image generation.");
+    expect(markup).toContain("Shisa: This account&#x27;s plan does not include image generation.");
     expect(markup).toContain("Check again");
     expect(markup).not.toContain('aria-checked="true"');
   });

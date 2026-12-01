@@ -7,6 +7,7 @@ import { Label } from "./components/ui/label";
 import { Switch } from "./components/ui/switch";
 import { ErrorLine } from "./session-alerts-view";
 import { fill, useChatText, type ChatText } from "./chat-text";
+import { effectiveChoice } from "../../../packaging/desktop/extensions/jouzu-image/choice.mjs";
 
 /** Why an added image provider cannot make images, in the interface language. */
 function imageWhy(t: ChatText, code: string | undefined): string {
@@ -27,19 +28,13 @@ const MAX_IMAGES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 const select = "mt-1 w-full rounded-md border border-border bg-background px-3 py-2 text-sm";
 
 /** The card's state, decided from the settings and the image tool's report only. */
-export type ImageCardState = "checking" | "none-added" | "none-usable" | "usable";
+export type ImageCardState = "checking" | "unavailable" | "none-added" | "none-usable" | "usable";
 
 export function imageCardState(tools: ToolsView | undefined): ImageCardState {
+  if (tools?.state === "unavailable") return "unavailable";
   if (!tools || tools.state === "checking" || !tools.report) return "checking";
   if (!tools.report.providers.length) return "none-added";
   return tools.report.usable ? "usable" : "none-usable";
-}
-
-/** The provider and model in effect: the saved ones, else the report's defaults. */
-export function chosen(image: ImageSettings, providers: ImageProvider[], defaults: { provider: string; model: string }) {
-  const provider = providers.find(entry => entry.id === (image.provider || defaults.provider));
-  const model = provider?.models.find(entry => entry.id === (image.provider === provider?.id && image.model ? image.model : provider?.models[0]?.id));
-  return { provider, model };
 }
 
 function Why({ t, provider }: { t: ChatText; provider: ImageProvider }) {
@@ -73,7 +68,13 @@ export function ToolsPanel({ onOpenProviders }: { onOpenProviders?: () => void }
   const openProviders = onOpenProviders && <Button type="button" variant="outline" className="h-8 px-3 text-xs" onClick={onOpenProviders}>{t.openModelProviders}</Button>;
 
   let body: React.ReactNode;
-  if (state === "checking" || !tools?.report) {
+  if (state === "unavailable") {
+    body = <div data-image-state="unavailable" className="space-y-3">
+      <p role="status" className="text-sm text-muted-foreground">{t.providersUnavailable}</p>
+      {tools?.reason && <details className="text-[11px] text-muted-foreground"><summary className="cursor-pointer">{t.details}</summary>{tools.reason}</details>}
+      <Button type="button" variant="outline" className="h-8 px-3 text-xs" disabled={busy} onClick={() => void checkAgain()}>{t.imageCheckAgain}</Button>
+    </div>;
+  } else if (state === "checking" || !tools?.report) {
     body = <p role="status" data-image-state="checking" className="text-sm text-muted-foreground">{t.imageChecking}</p>;
   } else if (state === "none-added") {
     body = <div data-image-state="none-added" className="space-y-3">
@@ -102,7 +103,8 @@ export function ToolsPanel({ onOpenProviders }: { onOpenProviders?: () => void }
   } else {
     const image = tools.settings.image;
     const providers = tools.report.providers;
-    const { provider, model } = chosen(image, providers, tools.report.defaults);
+    // The same rule the tool applies when a call names nothing.
+    const { provider, model, size } = effectiveChoice(image, tools.report);
     const usable = providers.filter(entry => entry.usable);
     const sizes = model?.sizes ?? [];
     body = <div data-image-state="usable" className="space-y-4">
@@ -134,7 +136,7 @@ export function ToolsPanel({ onOpenProviders }: { onOpenProviders?: () => void }
           </select>
         </label>}
         {provider?.usable && sizes.length > 0 && <label className="text-sm"><span className="text-muted-foreground">{t.imageSize}</span>
-          <select aria-label={t.imageSize} className={select} value={sizes.includes(image.size) ? image.size : sizes[0]} disabled={busy} onChange={event => void save({ size: event.target.value })}>
+          <select aria-label={t.imageSize} className={select} value={size ?? sizes[0]} disabled={busy} onChange={event => void save({ size: event.target.value })}>
             {sizes.map(size => <option key={size} value={size}>{size}</option>)}
           </select>
         </label>}

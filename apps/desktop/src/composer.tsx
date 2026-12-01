@@ -6,6 +6,7 @@ import type { TextGuardMode } from "./session-notices";
 import { Button } from "./components/ui/button";
 import { Input } from "./components/ui/input";
 import { providerLabel } from "./provider-label";
+import { useAppView } from "./app-view";
 import { ResultMark, DetailsPopover, type ControlResult, type SessionControl } from "./control-result";
 import { fill, useChatText, type ChatText } from "./chat-text";
 
@@ -42,6 +43,7 @@ function ModelMenu({ open, onOpenChange, models, model, state, onSelect, thinkin
   result?: ControlResult;
 }) {
   const t = useChatText();
+  const named = useAppView()?.providers;
   const [query, setQuery] = useState("");
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -72,7 +74,7 @@ function ModelMenu({ open, onOpenChange, models, model, state, onSelect, thinkin
       <div className="max-h-72 overflow-y-auto">
         {!!models.length && !visible.length && <p className="px-2 py-3 text-sm text-muted-foreground">{t.noMatchingModels}</p>}
         {providers.map(provider => <section key={provider} className="mb-2">
-          <h3 className="px-2 pb-1 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">{providerLabel(provider)}</h3>
+          <h3 className="px-2 pb-1 pt-2 text-xs font-medium text-muted-foreground">{providerLabel(provider, named)}</h3>
           {visible.filter(item => item.provider === provider).map(item => <button key={`${item.provider}/${item.id}`} type="button" role="menuitemradio" aria-checked={item.name === model} onClick={() => { onSelect(item.provider, item.id); onOpenChange(false); }} className="flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-accent focus-visible:bg-accent disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent">
             <span className="min-w-0 flex-1"><span className="block truncate">{item.name}</span>{modelDetails(item) && <span className="block truncate text-[10px] text-muted-foreground">{modelDetails(item)}</span>}</span>
             {item.name === model && <span className="shrink-0 text-xs text-primary">{t.current}</span>}
