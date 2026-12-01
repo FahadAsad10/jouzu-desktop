@@ -6390,12 +6390,15 @@ impl SessionManager {
         self.installation.get().cloned()
     }
 
-    /// The installation became `ready` (first install, update or repair): start
-    /// the warm runtime again, so the next new session is ready at once.
+    /// The installation finished with whole files (first install, update or
+    /// repair) and is about to be published `ready`: start the warm runtime
+    /// (again), so whoever is told `ready` finds it, and the next new session
+    /// is ready at once (0016). The installation vouches for its files here;
+    /// its state still reads the previous one.
     pub fn runtime_installed(&self) {
         if self.config.get().is_none() {
             // Finding the runtime starts the pool when it is wanted.
-            let _ = self.config();
+            let _ = self.find_config(true);
             return;
         }
         if let Some(pool) = self.warm_runtime() {
@@ -6429,12 +6432,18 @@ impl SessionManager {
     /// installed. Once found it is kept for the life of the host: an update
     /// replaces the files in place (after stopping sessions), it does not move them.
     fn config(&self) -> Option<&SessionConfig> {
+        self.find_config(false)
+    }
+
+    /// `config`, where `installed` says the installation has just finished
+    /// with whole files (`runtime_installed`), before it reads `ready`.
+    fn find_config(&self, installed: bool) -> Option<&SessionConfig> {
         if let Some(config) = self.config.get() {
             return Some(config);
         }
         let managed = self.managed.as_ref()?;
         // Files of an installation that is not `ready` may be half written.
-        if self.installation.get().is_some_and(|installation| !installation.is_ready()) {
+        if !installed && self.installation.get().is_some_and(|installation| !installation.is_ready()) {
             return None;
         }
         let spec = RuntimeSpec::from_managed(&managed.root)?;
