@@ -130,6 +130,15 @@ providers offers sign-in for any provider the runtime lists with `oauth`, and
 shows the credential's type: "Key saved", "Signed in", or "Key refused" when the
 runtime will not use it.
 
+No screen makes a name up. Until a runtime has reported its providers, Model
+providers and the setup page show one line saying the providers are being
+checked (or, when the runtime answered without a report, that they are
+unavailable, with the reason and **Check again**) instead of any provider, and
+the setup hint that names Shisa waits too. The model picker shows no heading for
+a provider the report does not name, and a turn's footer shows only the model.
+A connection the user wrote in `models.json` is listed by the id they gave it
+until the runtime lists it, so a broken one can still be removed.
+
 ### 6.2 Model picker during a configuration change
 
 From a configuration change until the runtimes of the new configuration

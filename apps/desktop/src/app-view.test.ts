@@ -1,7 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { HostClient } from "./api/host-client";
 import { configFailure, configPending, configureAppView, currentAppView, parseAppView, providerName, receiveAppViewForTest, runConfig, setAppViewForTest, type AppView } from "./app-view";
-import { providerLabel } from "./provider-label";
 
 const settings = { schemaVersion: 1, profile: "core", account: { signedIn: false }, customProviders: [] };
 const snapshot = (revision: number, config: Partial<AppView["config"]> = {}, value: unknown = settings) => ({
@@ -22,8 +21,9 @@ describe("app view", () => {
     expect(view.providers?.list.map(item => item.id)).toEqual(["openai-codex", "shisa"]);
     expect(view.providers?.list[1].credential).toBe("refused");
     expect(providerName(view.providers, "openai-codex")).toBe("OpenAI Codex (legacy)");
-    expect(providerName(view.providers, "unknown")).toBe("unknown");
-    expect(providerLabel("openai-codex", view.providers)).toBe("OpenAI Codex (legacy)");
+    // No name is made up: a provider the report does not list has none.
+    expect(providerName(view.providers, "unknown")).toBeUndefined();
+    expect(providerName(undefined, "shisa")).toBeUndefined();
     expect(view.tools).toMatchObject({ state: "unavailable", reason: "no report" });
   });
 

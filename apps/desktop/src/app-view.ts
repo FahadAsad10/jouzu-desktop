@@ -182,8 +182,9 @@ export function parseProviders(value: unknown): ProvidersView | undefined {
 }
 
 /** The runtime's name for a provider, else its id. */
-export function providerName(providers: ProvidersView | undefined, id: string): string {
-  return providers?.list.find(item => item.id === id)?.name ?? id;
+/** The runtime's name for a provider, from the provider report; none until the report lists it. */
+export function providerName(providers: ProvidersView | undefined, id: string | undefined): string | undefined {
+  return id ? providers?.list.find(item => item.id === id)?.name : undefined;
 }
 
 export function parseTools(value: unknown): ToolsView | undefined {

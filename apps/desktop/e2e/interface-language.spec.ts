@@ -22,6 +22,6 @@ test("the Tools page follows the interface language", async ({ page }) => {
   await expect(panel.getByLabel("画像プロバイダー", { exact: true })).toHaveValue("shisa");
   await expect(panel.getByText("確認が必要な呼び出し：generate_image")).toBeVisible();
   // Nothing in the panel is English of its own (names and values are not translated).
-  const words = (await panel.innerText()).replace(/generate_image|Shisa\.AI|gemini-3-pro-image|\b1K\b/gu, "");
+  const words = (await panel.innerText()).replace(/generate_image|Shisa|gemini-3-pro-image|\b1K\b/gu, "");
   expect(words).not.toMatch(/[A-Za-z]{3,}/u);
 });

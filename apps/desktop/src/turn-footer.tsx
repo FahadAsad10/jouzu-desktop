@@ -4,8 +4,7 @@ import { Check, Copy, Database, GitFork } from "lucide-react";
 import { Button } from "./components/ui/button";
 import { StatCard, StatPopover, StatRow } from "./components/stat-popover";
 import type { ChatMessage } from "./chat-projection";
-import { providerLabel } from "./provider-label";
-import { useAppView } from "./app-view";
+import { providerName, useAppView } from "./app-view";
 import { copyText } from "./secure-context";
 import { fill, useChatText } from "./chat-text";
 
@@ -52,7 +51,7 @@ export function TurnFooter({ message, usage, startedAt, onFork, forkDisabled = f
     {onFork && <ResultMark result={forkResult} align="left" />}
     {!!total && <span className="ml-2"><StatPopover label={<><Database className="size-3.5" aria-hidden="true" />{fill(t.usageTokens, { n: compact(total) })}{elapsed !== undefined && elapsed >= 0 ? ` · ${duration(elapsed)}` : ""}</>}>
       <StatCard title={t.turnUsage} value={`${exact(total)} tok`}>
-        <StatRow label={t.providerModel} value={`${providerLabel(message.provider, named)} / ${message.model ?? "—"}`} />
+        <StatRow label={t.providerModel} value={[providerName(named, message.provider), message.model].filter(Boolean).join(" / ") || "—"} />
         {cacheHit !== null && <StatRow label={t.cacheHit} value={percentage(cacheHit)} />}
         <StatRow label={t.uncachedInput} value={`${exact(turnUsage?.input ?? 0)} tok`} />
         <StatRow label={t.cacheRead} value={`${exact(turnUsage?.cacheRead ?? 0)} tok`} />

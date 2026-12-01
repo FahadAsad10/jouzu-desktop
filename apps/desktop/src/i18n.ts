@@ -18,7 +18,7 @@ sort: "Sort folders", sortAdded: "Added order", sortName: "Folder name", sortPat
  cancel: "Cancel",
 customProvider: "Custom provider", customHint: "OpenAI-compatible chat API. Text input by default; 32K context, 4K output. API key is optional for services that do not require authentication.", providerId: "Provider ID", endpoint: "API base URL", modelId: "Model ID",
 environment: "Environment", envHint: "Applies to new sessions in Jouzu Desktop. Removing an override restores inherited values.", variableName: "Name", variableValue: "Value", enabled: "Enabled", deleteEntry: "Remove entry", addEntry: "Add variable",
-signIn: "Sign in to {shisa}", signOut: "Sign out", oauthSignIn: "Sign in", credentialSignedIn: "Signed in", providersUnavailable: "Provider details are unavailable: the runtime started without reporting them.", oauthHint: "Sign in with the provider account.", oauthConnected: "Signed in.", loginUrl: "Sign-in URL", deviceCode: "Device code", loginHint: "Open this URL in your browser and enter the code. Waiting up to 3 minutes.",
+signIn: "Sign in to {shisa}", signOut: "Sign out", oauthSignIn: "Sign in", credentialSignedIn: "Signed in", providersUnavailable: "Provider details are unavailable: the runtime started without reporting them.", providersChecking: "Checking the providers with the runtime…", providersCheckAgain: "Check again", oauthHint: "Sign in with the provider account.", oauthConnected: "Signed in.", loginUrl: "Sign-in URL", deviceCode: "Device code", loginHint: "Open this URL in your browser and enter the code. Waiting up to 3 minutes.",
 providers: "Model providers", apiKey: "API key", save: "Save", removeCredential: "Remove saved key", removeConnection: "Remove connection", removeConnectionConfirm: "Remove the connection {name} and its saved key?", removeConnectionDefault: "This is the default model's connection. Choose another default model first.", defaultModel: "Default model", launch: "Open Jouzu here", dropHint: "Drop folders here",
  addFolder: "Add folder",
 minimize: "Minimize", maximize: "Maximize or restore", profile: "Japanese-first mode", profileHint: "When enabled, Jouzu defaults to Japanese explanations and reports. Changing the interface language does not turn this off. Ask explicitly in a conversation to use another language.", chooseProfile: "Choose a profile", coreProfile: "Core", jaProfile: "Japanese support", importTitle: "Existing configuration", importHint: "Import existing Pi model and authentication settings if available. An existing import decision will be respected.", importAccept: "Import if available", importDecline: "Do not import",
@@ -47,7 +47,7 @@ sort: "並び順", sortAdded: "追加順", sortName: "フォルダー名", sortP
  cancel: "キャンセル",
 customProvider: "カスタムプロバイダー", customHint: "OpenAI 互換チャット API。テキスト入力（画像は任意）、32K コンテキスト・4K 出力。認証不要のサービスでは API キーを省略できます。", providerId: "プロバイダー ID", endpoint: "API ベース URL", modelId: "モデル ID",
 environment: "環境変数", envHint: "Jouzu Desktop で開く新しいセッションに適用。上書きを削除すると継承値に戻ります。", variableName: "名前", variableValue: "値", enabled: "有効", deleteEntry: "項目を削除", addEntry: "変数を追加",
-signIn: "{shisa} にログイン", signOut: "ログアウト", oauthSignIn: "サインイン", credentialSignedIn: "サインイン済み", providersUnavailable: "プロバイダーの情報を取得できません。ランタイムが情報を報告しないまま起動しました。", oauthHint: "プロバイダーのアカウントでサインインします。", oauthConnected: "サインイン済み。", loginUrl: "ログイン URL", deviceCode: "デバイスコード", loginHint: "ブラウザーで URL を開き、コードを入力してください。最大3分間待機します。",
+signIn: "{shisa} にログイン", signOut: "ログアウト", oauthSignIn: "サインイン", credentialSignedIn: "サインイン済み", providersUnavailable: "プロバイダーの情報を取得できません。ランタイムが情報を報告しないまま起動しました。", providersChecking: "ランタイムにプロバイダーを確認しています…", providersCheckAgain: "もう一度確認", oauthHint: "プロバイダーのアカウントでサインインします。", oauthConnected: "サインイン済み。", loginUrl: "ログイン URL", deviceCode: "デバイスコード", loginHint: "ブラウザーで URL を開き、コードを入力してください。最大3分間待機します。",
 providers: "モデルプロバイダー", apiKey: "API キー", save: "保存", removeCredential: "保存したキーを削除", removeConnection: "接続を削除", removeConnectionConfirm: "接続 {name} と保存したキーを削除しますか？", removeConnectionDefault: "既定のモデルの接続です。先に別の既定のモデルを選んでください。", defaultModel: "既定のモデル", launch: "ここで Jouzu を開く", dropHint: "フォルダーをドロップ",
  addFolder: "フォルダーを追加",
 minimize: "最小化", maximize: "最大化・元に戻す", profile: "日本語優先モード", profileHint: "有効にすると、Jouzu は原則として日本語で説明・報告します。表示言語を変えても解除されません。他の言語を使う場合は会話で明示してください。", chooseProfile: "プロファイルを選択", coreProfile: "基本", jaProfile: "日本語サポート", importTitle: "既存の設定", importHint: "既存の Pi モデル・認証設定を取り込みます。以前の選択がある場合は尊重されます。", importAccept: "設定を取り込む", importDecline: "取り込まない",
@@ -75,7 +75,7 @@ sort: "排序", sortAdded: "添加顺序", sortName: "文件夹名称", sortPath
  cancel: "取消",
 customProvider: "自定义提供商", customHint: "OpenAI 兼容聊天 API。默认文本输入，可选图像，32K 上下文、4K 输出。免认证服务可留空 API 密钥。", providerId: "提供商 ID", endpoint: "API 基础地址", modelId: "模型 ID",
 environment: "环境变量", envHint: "仅用于 Jouzu Desktop 打开的新会话。删除覆盖项后恢复继承值。", variableName: "变量名", variableValue: "值", enabled: "启用", deleteEntry: "移除条目", addEntry: "添加变量",
-signIn: "登录 {shisa}", signOut: "退出登录", oauthSignIn: "登录", credentialSignedIn: "已登录", providersUnavailable: "无法获取提供方信息：运行时启动后没有报告。", oauthHint: "使用提供商账号登录。", oauthConnected: "已登录。", loginUrl: "登录地址", deviceCode: "设备码", loginHint: "在浏览器打开此地址并输入设备码，最多等待 3 分钟。",
+signIn: "登录 {shisa}", signOut: "退出登录", oauthSignIn: "登录", credentialSignedIn: "已登录", providersUnavailable: "无法获取提供方信息：运行时启动后没有报告。", providersChecking: "正在向运行时确认提供方…", providersCheckAgain: "重新检查", oauthHint: "使用提供商账号登录。", oauthConnected: "已登录。", loginUrl: "登录地址", deviceCode: "设备码", loginHint: "在浏览器打开此地址并输入设备码，最多等待 3 分钟。",
 providers: "模型提供商", apiKey: "API 密钥", save: "保存", removeCredential: "移除已保存密钥", removeConnection: "移除连接", removeConnectionConfirm: "移除连接 {name} 及其已保存的密钥？", removeConnectionDefault: "这是默认模型所用的连接。请先选择其他默认模型。", defaultModel: "默认模型", launch: "在此打开 Jouzu", dropHint: "拖入文件夹",
  addFolder: "添加文件夹",
 minimize: "最小化", maximize: "最大化或还原", profile: "日语优先模式", profileHint: "开启后，Jouzu 默认使用日语解释和汇报。切换界面语言不会关闭此模式；需要其他语言时，请在对话中明确要求。", chooseProfile: "选择配置", coreProfile: "基础配置", jaProfile: "日语支持", importTitle: "已有配置", importHint: "导入已有 Pi 模型与认证设置（如果存在）。已有的导入决定不会被覆盖。", importAccept: "导入已有设置", importDecline: "不导入",
@@ -103,7 +103,7 @@ sort: "排序", sortAdded: "新增順序", sortName: "資料夾名稱", sortPath
  cancel: "取消",
 customProvider: "自訂供應商", customHint: "OpenAI 相容聊天 API。預設文字輸入，可選圖像，32K 上下文、4K 輸出。免驗證服務可不填 API 金鑰。", providerId: "供應商 ID", endpoint: "API 基底網址", modelId: "模型 ID",
 environment: "環境變數", envHint: "僅用於 Jouzu Desktop 開啟的新工作階段。刪除覆寫項目後恢復繼承值。", variableName: "變數名稱", variableValue: "值", enabled: "啟用", deleteEntry: "移除項目", addEntry: "新增變數",
-signIn: "登入 {shisa}", signOut: "登出", oauthSignIn: "登入", credentialSignedIn: "已登入", providersUnavailable: "無法取得提供者資訊：執行環境啟動後沒有回報。", oauthHint: "使用供應商帳號登入。", oauthConnected: "已登入。", loginUrl: "登入網址", deviceCode: "裝置碼", loginHint: "在瀏覽器開啟此網址並輸入裝置碼，最多等候 3 分鐘。",
+signIn: "登入 {shisa}", signOut: "登出", oauthSignIn: "登入", credentialSignedIn: "已登入", providersUnavailable: "無法取得提供者資訊：執行環境啟動後沒有回報。", providersChecking: "正在向執行環境確認提供者…", providersCheckAgain: "重新檢查", oauthHint: "使用供應商帳號登入。", oauthConnected: "已登入。", loginUrl: "登入網址", deviceCode: "裝置碼", loginHint: "在瀏覽器開啟此網址並輸入裝置碼，最多等候 3 分鐘。",
 providers: "模型供應商", apiKey: "API 金鑰", save: "儲存", removeCredential: "移除已儲存金鑰", removeConnection: "移除連線", removeConnectionConfirm: "移除連線 {name} 及其已儲存的金鑰？", removeConnectionDefault: "這是預設模型所用的連線。請先選擇其他預設模型。", defaultModel: "預設模型", launch: "在此開啟 Jouzu", dropHint: "拖入資料夾",
  addFolder: "新增資料夾",
 minimize: "最小化", maximize: "最大化或還原", profile: "日語優先模式", profileHint: "開啟後，Jouzu 預設使用日語解釋和報告。切換介面語言不會關閉此模式；需要其他語言時，請在對話中明確要求。", chooseProfile: "選擇設定", coreProfile: "基本設定", jaProfile: "日語支援", importTitle: "既有設定", importHint: "匯入既有 Pi 模型與驗證設定（如果存在）。不覆寫既有的匯入決定。", importAccept: "匯入既有設定", importDecline: "不匯入",
@@ -155,8 +155,14 @@ export function installationFailureText(t: Messages, error: { code: string; para
 
 export const messages: Record<Locale, Messages> = { en, ja, "zh-Hans": hans, "zh-Hant": hant };
 
-/** The messages with `{shisa}` replaced by the runtime's name for the `shisa` provider. */
-export function withProviderNames(t: Messages, shisa: string): Messages {
+/**
+ * The messages with `{shisa}` replaced by the runtime's name for the `shisa`
+ * provider. Before the provider report names it there is nothing to put there:
+ * the messages stay as they are, and every place that shows one waits for the
+ * report (Model providers and the setup page show its state instead).
+ */
+export function withProviderNames(t: Messages, shisa: string | undefined): Messages {
+  if (!shisa) return t;
   return Object.fromEntries(Object.entries(t).map(([key, value]) => [key, typeof value === "string" ? value.replaceAll("{shisa}", shisa) : value])) as Messages;
 }
 /** Copy for the held-catalog confirmation. Kept with the other strings so no locale

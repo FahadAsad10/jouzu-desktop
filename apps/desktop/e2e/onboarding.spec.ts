@@ -2,7 +2,7 @@ import {test,expect,type Page} from '@playwright/test';
 import { UI_BASE, stubHost, type HostStub, type Workspace } from './host-control';
 
 // Drives the real onboarding surface through a stateful configuration backend behind the host API.
-async function openSetup(page:Page, initial:{profile?:string|null;modelReady?:boolean;recent?:Workspace[];warm?:()=>unknown;holdModels?:boolean}={}):Promise<HostStub> {
+async function openSetup(page:Page, initial:{profile?:string|null;modelReady?:boolean;recent?:Workspace[];warm?:()=>unknown;holdModels?:boolean;providers?:(generation:number)=>unknown[]|null|undefined}={}):Promise<HostStub> {
  await page.addInitScript(()=>{
   localStorage.setItem('jouzu.ui.language','en');
   (window as any).isTauri=true;
@@ -26,7 +26,7 @@ async function openSetup(page:Page, initial:{profile?:string|null;modelReady?:bo
   const stop=host.onCancel(()=>{clearTimeout(timer);stop();reject(new Error('cancelled'));});
  });
  let stub:HostStub|undefined;
- await stubHost(page,{workspaces:initial.recent,warm:initial.warm,holdModels:initial.holdModels,control:(body,host)=>{
+ await stubHost(page,{workspaces:initial.recent,warm:initial.warm,holdModels:initial.holdModels,providers:initial.providers,control:(body,host)=>{
   stub=host;
   const action=body?.action;
   if(action==='profile')s.profile=String(body.profile);
@@ -125,4 +125,25 @@ test('#276: until the runtime has answered which models exist, no chat is shown'
  host.answerModels();
  await expect(page.getByRole('heading',{name:'Connect a model'})).toBeVisible();
  await expect(waiting).toHaveCount(0);
+});
+
+// Provider names are the runtime's: before its provider report, the setup page names no provider at all.
+test('before the runtime reports its providers, the setup page says so and names none', async ({page}) => {
+ await openSetup(page,{modelReady:false,providers:()=>undefined});
+ await expect(page.getByRole('heading',{name:'Connect a model'})).toBeVisible();
+ await expect(page.getByRole('status').filter({hasText:'Checking the providers with the runtime'})).toBeVisible();
+ await expect(page.getByText(/shisa/i)).toHaveCount(0);
+ await expect(page.getByText('{shisa}',{exact:false})).toHaveCount(0);
+ await expect(page.getByRole('button',{name:/Sign in/})).toHaveCount(0);
+});
+
+test('a runtime that reported no providers leaves the setup page with the reason and Check again', async ({page}) => {
+ let reported=false;
+ await openSetup(page,{modelReady:false,providers:()=>reported?undefined:null});
+ const unavailable=page.locator('[data-providers-state="unavailable"]');
+ await expect(unavailable).toContainText('Provider details are unavailable');
+ await expect(page.getByText(/shisa/i)).toHaveCount(0);
+ reported=true;
+ await unavailable.getByRole('button',{name:'Check again'}).click();
+ await expect(page.locator('[data-providers-state="checking"]')).toBeVisible();
 });

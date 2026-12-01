@@ -41,8 +41,9 @@ export async function stubHost(
     workspaces?: Workspace[];
     /** The image report for a generation; `null` keeps the tools `checking`. */
     tools?: { image?: Record<string, unknown>; report: (generation: number) => unknown };
-    /** The runtime's providers for a generation (AppView.providers); `null`: the runtime reported none. */
-    providers?: (generation: number) => unknown[] | null;
+    /** The runtime's providers for a generation (AppView.providers); `null`: the runtime reported none;
+     *  `undefined`: its report has not arrived yet (the providers stay `checking`). */
+    providers?: (generation: number) => unknown[] | null | undefined;
     /** The runtime installation the host starts with. Absent: a host given its runtime. */
     installation?: Record<string, unknown>;
     /** `POST /v1/runtime/{action}`: the stub's installation answers through `host.installation`. */
@@ -81,8 +82,9 @@ export async function stubHost(
     const report = options.tools ? options.tools.report(view.configGeneration) : { usable: false, defaults: { provider: "", model: "", size: "1K", maxImages: 3 }, providers: [] };
     view.tools = { ...view.tools, report: report ?? view.tools.report, state: report ? "ready" : "checking" };
     const providers = (options.providers ?? defaultProviders)(view.configGeneration);
-    view.providers = providers ? { state: "ready", reason: null, list: providers } : { state: "unavailable", reason: "The runtime reported no providers.", list: view.providers.list };
-    if (!providers) view.tools = { ...view.tools, state: "unavailable", reason: "The runtime reported no providers." };
+    if (providers) view.providers = { state: "ready", reason: null, list: providers };
+    else if (providers === null) view.providers = { state: "unavailable", reason: "The runtime reported no providers.", list: view.providers.list };
+    if (providers === null) view.tools = { ...view.tools, state: "unavailable", reason: "The runtime reported no providers." };
     publish();
   };
   const host: HostStub = {
@@ -167,7 +169,7 @@ export async function stubHost(
       publish();
       return route.fulfill(json(view.tools));
     }
-    if (path === "/v1/tools/refresh" && method === "POST") { answer(); return route.fulfill(json(view.tools)); }
+    if (path === "/v1/tools/refresh" && method === "POST") { view.configGeneration += 1; view.providers = { ...view.providers, state: "checking", reason: null }; view.tools = { ...view.tools, state: "checking" }; publish(); answer(); return route.fulfill(json(view.tools)); }
     if (path === "/v1/runtime/warm") return route.fulfill(json(options.warm?.() ?? { state: "off" }));
     const runtime = /^\/v1\/runtime\/(install|update|repair)$/.exec(path);
     if (runtime && method === "POST") {
