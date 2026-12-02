@@ -524,7 +524,7 @@ export function App() {
     const limit = typeof view.limitMs === "number" && view.limitMs > 0 ? t.warmLimit.replace("{s}", String(Math.round(view.limitMs / 1000))) : "";
     return [step, limit].filter(Boolean).join(" · ") || undefined;
   };
-  const loadingScreen = (title: string, failure?: { message: string; detail: string; onRetry: () => void }, detail?: string) => <main className="fixed inset-0 z-40 flex h-screen w-full flex-col overflow-hidden bg-background">
+  const loadingScreen = (title: string, failure?: { message: string; detail: string; onRetry: () => void }, detail?: string) => <main className="fixed inset-0 z-40 flex h-dvh w-full flex-col overflow-hidden bg-background">
     {firstRunControls}
     {onboardingBanner(title, undefined, 0.7, true)}
     <section aria-label={title} className="flex shrink-0 flex-col items-center gap-4 px-6 pb-14 pt-8">
@@ -542,7 +542,7 @@ export function App() {
   const downloaded = installation?.downloaded ?? 0;
   const total = installation?.total ?? null;
   const preparePercent = step === "node" && total ? Math.max(3, (downloaded / total) * 40) : step === "packages" ? 55 : step === "verify" ? 90 : step === "tools" ? 95 : 6;
-  const prepareScreen = <main className="flex h-screen w-full flex-col overflow-hidden bg-background">
+  const prepareScreen = <main className="flex h-dvh w-full flex-col overflow-hidden bg-background">
     {onboardingBanner(t.prepareTitle, undefined, 0.45 + preparePercent / 200, true)}
     <div className="flex shrink-0 justify-center px-6 pb-16 pt-8">
       <div className="w-full max-w-xl space-y-3">
@@ -561,7 +561,7 @@ export function App() {
   // order: the interface language, then the reply language, which suggests the interface
   // language until it is chosen. Nothing is saved until Continue saves both.
   const firstRunReplyValue = firstRunReply ?? locale;
-  const languageSetupScreen = <main className="flex h-screen w-full flex-col overflow-hidden bg-background">
+  const languageSetupScreen = <main className="flex h-dvh w-full flex-col overflow-hidden bg-background">
     {firstRunControls}
     {onboardingBanner(t.setupLanguage, undefined, 0.55, false, true)}
     <div className="flex min-h-0 flex-1 justify-center overflow-auto px-6 py-8">
@@ -580,7 +580,7 @@ export function App() {
     </div>
   </main>;
   // Then the one remaining setup page: connecting a model.
-  const modelSetupScreen = <main className="flex h-screen w-full flex-col overflow-hidden bg-background">
+  const modelSetupScreen = <main className="flex h-dvh w-full flex-col overflow-hidden bg-background">
     {firstRunControls}
     {onboardingBanner(t.setupConnect, undefined, 0.55, false, true)}
     <div className="flex min-h-0 flex-1 justify-center overflow-auto px-6 py-8">
@@ -596,7 +596,7 @@ export function App() {
   // Only a first run asks: no saved language settings yet. A file Jouzu cannot read is not a first run.
   if (needsSetup && setup?.language?.status === "absent") return languageSetupScreen;
   if (needsSetup) return modelSetupScreen;
-  return <ChatTextProvider value={chatTexts[locale]}><main aria-busy={busy || undefined} className="flex h-screen w-full flex-col overflow-hidden">
+  return <ChatTextProvider value={chatTexts[locale]}><main aria-busy={busy || undefined} className="flex h-dvh w-full flex-col overflow-hidden">
     <span role="status" aria-live="polite" className="sr-only">{busy || notice ? (operation === "preparing" ? t.preparing : operation === "launching" ? t.launching : operation === "choosing" ? t.choosing : operation === "saving" ? t.saving : notice ? t[notice] : null) : state && !state.ready ? t.repair : ""}</span>
     <header data-tauri-drag-region className="flex items-center justify-between border-b border-border px-4 py-2">
       <div className="absolute left-0 right-0 top-0 h-3" data-tauri-drag-region />
